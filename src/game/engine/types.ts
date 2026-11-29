@@ -72,14 +72,6 @@ export type FighterPose =
 export type HitPose = "hit_weak" | "hit_strong" | "hit_aerial";
 
 /**
- * 파이터 뷰 상태 (렌더링용)
- */
-export interface FighterViewState {
-  pose: FighterPose;
-  flip: boolean;
-}
-
-/**
  * 전투 애니메이션 이벤트 (이벤트 큐 파이프라인용)
  *
  * type:
