@@ -419,6 +419,7 @@ export default function GameScreen({
             <div className={styles.queuePanel}>
               <QueuePreview
                 title="P1 Queue"
+                state={state}
                 me={state.P1}
                 phase={state.phase}
                 recentlyCounteredPlayer={effectiveCounteredPlayer}
@@ -429,6 +430,7 @@ export default function GameScreen({
             <div className={styles.queuePanel}>
               <QueuePreview
                 title="AI Queue"
+                state={state}
                 me={state.AI}
                 phase={state.phase}
                 recentlyCounteredPlayer={effectiveCounteredPlayer}

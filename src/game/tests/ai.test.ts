@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { shouldTag, oppFastestAttackDelay, dealsDamage } from "@/game/engine/ai";
+import { shouldTag, oppFastestAttackDelay, dealsDamage, selectCard } from "@/game/engine/ai";
+import { getEffectiveDelay } from "@/game/engine/stateHelpers";
+import type { Buff } from "@/game/engine/types";
 import { getCard } from "@/game/engine/cards";
 import { makeState } from "./fixtures";
 
@@ -52,6 +54,43 @@ describe("oppFastestAttackDelay", () => {
   it("상대가 아직 미결정이고 손패가 있으면 최악의 경우(게임 내 최속 공격)를 가정한다", () => {
     const s = makeState({ AI: { queue: [], ready: false, hand: ["jab"] } });
     expect(oppFastestAttackDelay(s, "P1")).toBeLessThan(Infinity);
+  });
+});
+
+/**
+ * AI의 딜레이 판단 === 실제 처리 순서(getEffectiveDelay).
+ * AI가 base delay에서 어드밴티지만 빼서 계산하면 statModifiers·buffs가 빠져
+ * "카운터 확정" 판단(로컬 AI 패스 + Claude 프롬프트 경고)이 실제 결과와 어긋난다.
+ */
+describe("AI 딜레이 판단 === getEffectiveDelay", () => {
+  const delayBuff = (delta: number): Buff => ({
+    stat: "delay", delta, scope: "player", duration: { type: "turns", remaining: 1 },
+  });
+
+  it("상대 큐 카드의 딜레이 버프를 반영한다", () => {
+    const s = makeState({ AI: { queue: ["jab"], status: { buffs: [delayBuff(2)] } } });
+    expect(oppFastestAttackDelay(s, "P1")).toBe(getEffectiveDelay(s, "AI", "jab"));
+    expect(oppFastestAttackDelay(s, "P1")).toBe(4); // jab 2 + 디버프 2
+  });
+
+  it("주도권이 없으면 딜레이가 같아도 카운터당하므로 공격 카드를 내지 않는다", () => {
+    const s = makeState({
+      phase: "SETUP_OTHER",
+      initiative: "AI",
+      P1: { hand: ["jab"] },
+      AI: { queue: ["jab"] },
+    });
+    expect(selectCard(s, "P1")).toBeNull();
+  });
+
+  it("내 카드의 딜레이 버프로 상대보다 빨라지면 공격한다", () => {
+    const s = makeState({
+      phase: "SETUP_OTHER",
+      initiative: "AI",
+      P1: { hand: ["jab"], status: { buffs: [delayBuff(-1)] } },
+      AI: { queue: ["jab"] },
+    });
+    expect(selectCard(s, "P1")?.id).toBe("jab");
   });
 });
 

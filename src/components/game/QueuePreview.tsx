@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { Combatant } from "@/game/engine/types";
+import type { Combatant, GameState } from "@/game/engine/types";
 import { getCard } from "@/game/engine/cards";
+import { deriveCardStats } from "@/game/engine/rules";
 import styles from "./GameScreen.module.css";
 import CardDetailModal from "./CardDetailModal";
 import CostBox from "./CostBox";
@@ -12,6 +13,7 @@ export { effectLabel } from "./cardLabels";
 
 export default function QueuePreview({
   title,
+  state,
   me,
   phase,
   recentlyCounteredPlayer,
@@ -19,6 +21,7 @@ export default function QueuePreview({
   isInitiative = false,
 }: {
   title: string;
+  state: GameState;
   me: Combatant;
   phase: string;
   recentlyCounteredPlayer: "P1" | "AI" | null;
@@ -36,8 +39,9 @@ export default function QueuePreview({
   const isSelecting = isSetup && !me.ready && !queuedId && isMyTurn;
   const isWaiting   = isSetup && !me.ready && !queuedId && !isMyTurn;
 
-  const effectiveDelay = card ? Math.max(0, card.delay - me.status.delayAdvantage) : 0;
-  const delayAdvantageApplied = card ? me.status.delayAdvantage : 0;
+  // 핸드(CardView)와 같은 단일 진실원 — 어드밴티지·statModifiers·buffs가 모두 반영된 실효 딜레이
+  const effectiveDelay = card ? deriveCardStats(state, me.id, card.id).delay : 0;
+  const delayBonus = card ? card.delay - effectiveDelay : 0; // 양수 = 빨라짐
 
   return (
     <div className={styles.queueBox}>
@@ -72,7 +76,7 @@ export default function QueuePreview({
         <div key={queuedId} className={`${styles.queueCard} ${styles.queueCardAnim}`}>
           <div className={styles.queueCardRow}>
             <CostBox value={card.cost} />
-            <DelayCircle value={effectiveDelay} bonus={delayAdvantageApplied} />
+            <DelayCircle value={effectiveDelay} bonus={delayBonus} />
             <div className={styles.queueCardName}>{card.name}</div>
           </div>
         </div>
