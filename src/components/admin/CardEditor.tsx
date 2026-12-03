@@ -314,13 +314,19 @@ export default function CardEditor({ initial, mode }: Props) {
                   </code>
                   <div style={{ fontSize: 12, opacity: 0.6, marginTop: 6 }}>
                     이 경로에 맞춰 <b>public/sprites/cards/{id || "{ID}"}.png</b> 파일을 넣으면 자동 적용됩니다.
+                    PNG가 없으면 같은 이름의 <b>.svg</b>(임시 아이콘)를 대신 씁니다.
                   </div>
                 </div>
                 {id && (
                   <img
                     src={`/sprites/cards/${id}.png`}
                     alt="일러스트 미리보기"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }}
+                    onError={(e) => {
+                      const img = e.currentTarget as HTMLImageElement;
+                      const svg = `/sprites/cards/${id}.svg`;
+                      if (!img.src.endsWith(".svg")) img.src = svg;
+                      else img.style.visibility = "hidden";
+                    }}
                     style={{
                       width: 72,
                       height: 72,

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { getCard } from "@/game/engine/cards";
-import { effectLabel, cardArtSrc } from "./CardView";
+import { effectLabel, cardArtSrcs } from "./CardView";
 import styles from "./CardDetailModal.module.css";
 import type { GameState, PlayerId, StatModifier } from "@/game/engine/types";
 import { evaluateModifiers } from "@/game/engine/stateHelpers";
@@ -81,7 +81,8 @@ export default function CardDetailModal({
   gameState?: GameState;
   playerId?: PlayerId;
 }) {
-  const [artError, setArtError] = useState(false);
+  // 0 = PNG, 1 = SVG 폴백, 2 = 둘 다 없음(숨김)
+  const [artIdx, setArtIdx] = useState(0);
   const card = getCard(cardId);
   if (!card) return null;
 
@@ -112,14 +113,14 @@ export default function CardDetailModal({
           <button className={styles.closeBtn} onClick={onClose}>✕</button>
         </div>
 
-        {/* 일러스트 — 카드 ID 기반 경로. 파일이 없으면 숨김 */}
-        {!artError && (
+        {/* 일러스트 — 카드 ID 기반 경로. PNG → SVG 순으로 시도, 둘 다 없으면 숨김 */}
+        {artIdx < 2 && (
           <div className={styles.artWrap}>
             <img
-              src={cardArtSrc(card.id)}
+              src={cardArtSrcs(card.id)[artIdx]}
               alt=""
               className={styles.artImg}
-              onError={() => setArtError(true)}
+              onError={() => setArtIdx((i) => i + 1)}
             />
           </div>
         )}

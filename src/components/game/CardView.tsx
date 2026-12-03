@@ -6,9 +6,12 @@ import { effectLabel } from "./cardLabels";
 
 export { effectLabel };
 
-/** 카드 일러스트 경로 — 카드 ID 기반 컨벤션으로 고정 (/sprites/cards/{ID}.png) */
-export function cardArtSrc(cardId: string): string {
-  return `/sprites/cards/${cardId}.png`;
+/**
+ * 카드 일러스트 경로 — 카드 ID 기반 컨벤션으로 고정.
+ * PNG(그린 일러스트)가 우선이고, 없으면 SVG(임시 아이콘 일러스트)로 떨어진다.
+ */
+export function cardArtSrcs(cardId: string): [png: string, svg: string] {
+  return [`/sprites/cards/${cardId}.png`, `/sprites/cards/${cardId}.svg`];
 }
 
 /** 딜레이 레일 칸 수 — 0..RAIL_CELLS-1을 칸으로, 그 이상은 레일 끝(화살촉)으로 표시 */
@@ -129,7 +132,7 @@ export default function CardView({
       aria-label={`${card.name}, 코스트 ${cost}, 딜레이 ${delay}`}
     >
       <div className={styles.face}>
-        <div className={styles.art} style={{ backgroundImage: `url(${cardArtSrc(card.id)})` }} />
+        <div className={styles.art} style={{ backgroundImage: cardArtSrcs(card.id).map((src) => `url(${src})`).join(", ") }} />
         <div className={styles.nameBand}>
           <span className={styles.name}>{card.name}</span>
         </div>

@@ -197,6 +197,11 @@ function AdminPageInner() {
           </button>
         </div>
         <div className={styles.headerActions}>
+          {tab === "cards" && (
+            <Link href="/admin/card-art" className={styles.bulkBtn} style={{ textDecoration: "none" }}>
+              일러스트 보기
+            </Link>
+          )}
           {(tab === "cards" || tab === "characters") && (
             <button className={styles.bulkBtn} onClick={() => setShowBulkImport(true)}>
               ↑ 일괄 등록
