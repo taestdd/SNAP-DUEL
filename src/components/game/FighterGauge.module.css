@@ -1,0 +1,113 @@
+.gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gaugeRight {
+  align-items: flex-end;
+}
+
+.badgeSlot {
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  width: 100%;
+}
+
+.gaugeRight .row {
+  flex-direction: row-reverse;
+}
+
+/* 손패 · 쿨다운 · 버림 메달 */
+.medals {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.medal {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #8a8f9e 0%, #3b3f4d 60%, #1b1d27 100%);
+  border: 1.5px solid #c9ccd8;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.medalValue {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.medalLabel {
+  position: absolute;
+  bottom: -8px;
+  font-size: 8px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 2px #000;
+}
+
+/* 덱 게이지 — 평평하고 사선으로 잘린 바 */
+.bar {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+  background: rgba(8, 10, 24, 0.85);
+  border: 1.5px solid #e6e9f2;
+  transform: skewX(-18deg);
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.gaugeRight .bar {
+  transform: skewX(18deg);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #fff2b0, #f3d46a);
+  transition: width 200ms ease;
+}
+
+.fillRight {
+  inset: 0 0 0 auto;
+}
+
+.barLabel {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%) skewX(18deg);
+  font-size: 9px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.5px;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+.gaugeRight .barLabel {
+  right: auto;
+  left: 8px;
+  transform: translateY(-50%) skewX(-18deg);
+}
+
+.barLabel b {
+  font-weight: 900;
+}

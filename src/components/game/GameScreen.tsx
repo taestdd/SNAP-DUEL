@@ -22,6 +22,7 @@ import DiscardModal from "./DiscardModal";
 import DraftModal from "./DraftModal";
 import DeckCardRows from "./DeckCardRows";
 import TurnTimer from "./TurnTimer";
+import FighterGauge from "./FighterGauge";
 
 
 
@@ -377,65 +378,40 @@ export default function GameScreen({
 
       <div
         className={styles.shell}
-        style={topInset ? { paddingTop: `calc(6px + ${topInset}px)` } : undefined}
+        style={topInset ? { paddingTop: `${topInset}px` } : undefined}
       >
-        {/* AI 패널: 좌측 게임 정보 + 우측 HP 바 */}
-        <div className={styles.aiPanel}>
-          <div className={styles.gameInfoArea}>
-            <button
-              ref={menuBtnRef}
-              type="button"
-              className={`${styles.menuBtn} ${menuOpen ? styles.active : ""}`}
-              aria-label="메뉴"
-              disabled={isGameOver}
-              onClick={() => {
-                if (!menuOpen && menuBtnRef.current) {
-                  const rect = menuBtnRef.current.getBoundingClientRect();
-                  setMenuPos({ top: rect.bottom + 4, left: rect.left });
-                }
-                setMenuOpen((v) => !v);
-              }}
-            >☰</button>
-            <div className={styles.gameInfo}>
-              <span className={styles.gameInfoLine}>R{state.round}/3 · T{state.turn}</span>
+        {/* 큐 + 아레나 묶음 */}
+        <div className={styles.arenaBlock}>
+          {/* HUD: 전투 배경 위에 겹쳐 놓는다 (나 · 라운드 · AI 한 줄) */}
+          <div className={styles.hud}>
+            <FightingHPBar combatant={state.P1} side="left" label="YOU" overrideCharacterHp={p1DisplayCharHp} combo={effectiveCombo.count} isInitiative={isP1Initiative} />
+            <div className={styles.hudCenter}>
+              <button
+                ref={menuBtnRef}
+                type="button"
+                className={`${styles.menuBtn} ${menuOpen ? styles.active : ""}`}
+                aria-label="메뉴"
+                disabled={isGameOver}
+                onClick={() => {
+                  if (!menuOpen && menuBtnRef.current) {
+                    const rect = menuBtnRef.current.getBoundingClientRect();
+                    setMenuPos({ top: rect.bottom + 4, left: rect.left });
+                  }
+                  setMenuOpen((v) => !v);
+                }}
+              >☰</button>
+              {turnTimer && !isGameOver && (
+              <TurnTimer variant="hud" remainingMs={turnTimer.remainingMs} isMyTimer={turnTimer.isMyTimer} />
+            )}
+            <span className={styles.hudRound}>R{state.round}/3</span>
+              <span className={styles.hudTurn}>T{state.turn}</span>
               {isGameOver && (
                 <span className={styles.gameInfoWinner}>
                   {state.winner === "DRAW" ? "DRAW" : state.winner === "P1" ? "WIN" : "LOSE"}
                 </span>
               )}
             </div>
-          </div>
-          <div className={styles.hpWrap}>
             <FightingHPBar combatant={state.AI} side="right" label="AI" isThinking={isAiThinking} overrideCharacterHp={aiDisplayCharHp} combo={effectiveCombo.count} isInitiative={isAIInitiative} />
-          </div>
-        </div>
-
-        {/* 큐 + 아레나 묶음 */}
-        <div className={styles.arenaBlock}>
-          <div className={styles.middleRow}>
-            {turnTimer && !isGameOver && (
-              <TurnTimer remainingMs={turnTimer.remainingMs} isMyTimer={turnTimer.isMyTimer} />
-            )}
-            <div className={styles.queuePanel}>
-              <QueuePreview
-                title="P1 Queue"
-                me={state.P1}
-                phase={state.phase}
-                recentlyCounteredPlayer={effectiveCounteredPlayer}
-                isMyTurn={isSetupTurnOf(state, "P1")}
-                isInitiative={isP1Initiative}
-              />
-            </div>
-            <div className={styles.queuePanel}>
-              <QueuePreview
-                title="AI Queue"
-                me={state.AI}
-                phase={state.phase}
-                recentlyCounteredPlayer={effectiveCounteredPlayer}
-                isMyTurn={isSetupTurnOf(state, "AI")}
-                isInitiative={isAIInitiative}
-              />
-            </div>
           </div>
 
           {/* 아레나 */}
@@ -472,26 +448,35 @@ export default function GameScreen({
             aiShowTrail={aiShowTrail}
           />
           </div>
+
+          {/* 하단 게이지: 덱 · 손패/쿨다운/버림 · 상태 배지 (길티기어 텐션 게이지 자리) */}
+          <div className={styles.bottomGauges}>
+            <FighterGauge combatant={state.P1} side="left" combo={effectiveCombo.count} isInitiative={isP1Initiative} />
+            <FighterGauge combatant={state.AI} side="right" combo={effectiveCombo.count} isInitiative={isAIInitiative} />
+          </div>
         </div>
 
-        {/* P1 패널: 좌측 HP 바 + 우측 액션 버튼 */}
-        <div className={styles.p1Panel}>
-          <div className={styles.hpWrap}>
-            <FightingHPBar combatant={state.P1} side="left" label="YOU" overrideCharacterHp={p1DisplayCharHp} combo={effectiveCombo.count} isInitiative={isP1Initiative} />
+        <div className={styles.lowerHalf}>
+        <div className={styles.middleRow}>
+          <div className={styles.queuePanel}>
+            <QueuePreview
+              title="P1 Queue"
+              me={state.P1}
+              phase={state.phase}
+              recentlyCounteredPlayer={effectiveCounteredPlayer}
+              isMyTurn={isSetupTurnOf(state, "P1")}
+              isInitiative={isP1Initiative}
+            />
           </div>
-          <div className={styles.actionArea}>
-            <button
-              ref={logBtnRef}
-              type="button"
-              className={`${styles.actionBtn} ${logOpen ? styles.active : ""}`}
-              onClick={() => { setLogOpen((v) => !v); setDeckOpen(false); }}
-            >📋</button>
-            <button
-              ref={deckBtnRef}
-              type="button"
-              className={`${styles.actionBtn} ${deckOpen ? styles.active : ""}`}
-              onClick={() => { setDeckOpen((v) => !v); setLogOpen(false); }}
-            >🃏</button>
+          <div className={styles.queuePanel}>
+            <QueuePreview
+              title="AI Queue"
+              me={state.AI}
+              phase={state.phase}
+              recentlyCounteredPlayer={effectiveCounteredPlayer}
+              isMyTurn={isSetupTurnOf(state, "AI")}
+              isInitiative={isAIInitiative}
+            />
           </div>
         </div>
 
@@ -542,6 +527,24 @@ export default function GameScreen({
               dispatch({ type: "CARD/SELECT", cardId, handIndex })
             }
             onCycleHand={() => dispatch({ type: "HAND/CYCLE" })}
+            centerButtons={
+              <>
+                <button
+                  ref={logBtnRef}
+                  type="button"
+                  className={`${styles.actionBtn} ${logOpen ? styles.active : ""}`}
+                  aria-label="액션 로그"
+                  onClick={() => { setLogOpen((v) => !v); setDeckOpen(false); }}
+                >📋</button>
+                <button
+                  ref={deckBtnRef}
+                  type="button"
+                  className={`${styles.actionBtn} ${deckOpen ? styles.active : ""}`}
+                  aria-label="덱 트래커"
+                  onClick={() => { setDeckOpen((v) => !v); setLogOpen(false); }}
+                >🃏</button>
+              </>
+            }
             endTurnButton={
               <EndTurnButton
                 label={readyLabel}
@@ -564,6 +567,7 @@ export default function GameScreen({
               />
             }
           />
+        </div>
         </div>
       </div>
     </div>

@@ -1,7 +1,9 @@
 .wrap {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
   padding: 12px 14px;
   overflow: visible;
 }
@@ -71,16 +73,19 @@
   animation: cardRipple 200ms ease both;
 }
 
+/* 남는 세로 공간을 전부 차지한다. 선택 시 위로 뜨는 여유(30px)는 row 의 top 으로 확보 */
 .rowWrap {
+  position: relative;
+  flex: 1;
+  min-height: 192px;
   overflow: hidden;
-  height: 130px;      /* 100px 표시 + 30px lift 헤드룸 */
-  margin-top: -30px;
 }
 
 .row {
-  position: relative;
-  width: 100%;
-  height: 100px;
-  margin-top: 30px;
+  position: absolute;
+  top: 30px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   overflow: visible;
 }

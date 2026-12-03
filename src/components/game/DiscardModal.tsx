@@ -1,32 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import CardListItem from "./CardListItem";
+import CardPickList from "./CardPickList";
+import CardDetailModal from "./CardDetailModal";
+import type { GameState, PlayerId } from "@/game/engine/types";
 import modalStyles from "./CardSelectionModal.module.css";
 
 export default function DiscardModal({
   count,
   candidates,
   onConfirm,
+  gameState,
+  playerId = "P1",
 }: {
   count: number;
   candidates: string[];
   onConfirm: (keys: string[]) => void;
+  /** 카드 길게 누르기 상세 보기용 (선택) */
+  gameState?: GameState;
+  playerId?: PlayerId;
 }) {
-  const [selected, setSelected] = useState<string[]>([]);
-
-  function toggleCard(cardId: string, idx: number) {
-    const key = `${cardId}::${idx}`;
-    setSelected((prev) => {
-      if (prev.includes(key)) return prev.filter((k) => k !== key);
-      if (prev.length >= count) return prev;
-      return [...prev, key];
-    });
-  }
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
 
   return (
-    <div className={modalStyles.overlay}>
-      <div className={modalStyles.modal}>
+    <div className={`${modalStyles.overlay} ${modalStyles.sheetOverlay}`}>
+      <div className={`${modalStyles.modal} ${modalStyles.sheet}`}>
+        <div className={modalStyles.grabber} />
         <div className={modalStyles.header}>
           <h2 className={modalStyles.title}>
             핸드 사이즈 초과 — {count}장을 버리세요
@@ -36,33 +35,24 @@ export default function DiscardModal({
           </div>
         </div>
 
-        <div className={modalStyles.cardList}>
-          {candidates.map((cardId, idx) => {
-            const key = `${cardId}::${idx}`;
-            const isSelected = selected.includes(key);
-            const isDisabled = !isSelected && selected.length >= count;
-            return (
-              <CardListItem
-                key={key}
-                cardId={cardId}
-                selected={isSelected}
-                disabled={isDisabled}
-                onToggle={() => toggleCard(cardId, idx)}
-              />
-            );
-          })}
-        </div>
+        <CardPickList
+          candidates={candidates}
+          count={count}
+          confirmLabel="버리기"
+          requireExact
+          layout="grid"
+          onInspect={gameState ? setDetailCardId : undefined}
+          onConfirm={(_ids, keys) => onConfirm(keys)}
+        />
 
-        <div className={modalStyles.actions}>
-          <button
-            type="button"
-            className={modalStyles.confirmBtn}
-            disabled={selected.length !== count}
-            onClick={() => onConfirm(selected)}
-          >
-            버리기 ({selected.length}/{count})
-          </button>
-        </div>
+        {detailCardId && gameState && (
+          <CardDetailModal
+            cardId={detailCardId}
+            onClose={() => setDetailCardId(null)}
+            gameState={gameState}
+            playerId={playerId}
+          />
+        )}
       </div>
     </div>
   );

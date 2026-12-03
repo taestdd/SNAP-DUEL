@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Combatant } from "@/game/engine/types";
 import { CHARACTERS, getCharacter } from "@/game/engine/characters";
 import { getBenchChar } from "@/game/engine/stateHelpers";
-import StatusBadges from "./StatusBadges";
 import styles from "./FightingHPBar.module.css";
 
 const GHOST_DELAY_MS = 500;
@@ -31,6 +30,7 @@ export default function FightingHPBar({
   const charIds = Object.keys(combatant.characterHp);
 
   const [ghostHp, setGhostHp] = useState<Record<string, number>>(() => ({ ...effectiveCharHp }));
+  const [brokenPortraits, setBrokenPortraits] = useState<Record<string, boolean>>({});
   const prevHpRef = useRef<Record<string, number>>({ ...effectiveCharHp });
 
   useEffect(() => {
@@ -64,11 +64,16 @@ export default function FightingHPBar({
                 dead ? styles.portraitDead : "",
               ].join(" ")}
             >
-              <img
-                src={`/sprites/charactor_profile/profile_char_${getCharacter(charId)?.spriteId ?? charId}.png`}
-                alt={`char ${charId}`}
-                className={styles.portraitImg}
-              />
+              {brokenPortraits[charId] ? (
+                <div className={styles.portraitFallback}>{(getCharacter(charId)?.name ?? charId).slice(0, 1)}</div>
+              ) : (
+                <img
+                  src={`/sprites/charactor_profile/profile_char_${getCharacter(charId)?.spriteId ?? charId}.png`}
+                  alt={getCharacter(charId)?.name ?? charId}
+                  className={styles.portraitImg}
+                  onError={() => setBrokenPortraits((b) => ({ ...b, [charId]: true }))}
+                />
+              )}
             </div>
           );
         })}
@@ -89,33 +94,28 @@ export default function FightingHPBar({
       <div
         key={charId}
         className={[
-          styles.charRow,
-          isActive ? styles.charRowActive : styles.charRowBench,
+          styles.stackBar,
+          isActive ? styles.stackBarActive : styles.stackBarBench,
+          isRight ? styles.stackBarRight : "",
         ].join(" ")}
       >
-        {isRight && <div className={styles.hpNum}>{dead ? "KO" : `${currentHp}/${maxHp}`}</div>}
-
-        <div className={styles.barTrackWrap} data-hp-label={`${currentHp} / ${maxHp}`}>
-          <div className={styles.barTrack}>
-            {!dead && ghostPct > mainPct && (
-              <div className={[styles.barFill, styles.barGhost, isRight ? styles.barRight : ""].join(" ")}
-                style={{ width: `${ghostPct}%` }} />
-            )}
-            {!dead && (
-              <div className={[styles.barFill, hpColor, isRight ? styles.barRight : ""].join(" ")}
-                style={{ width: `${mainPct}%` }} />
-            )}
-            {dead && <div className={styles.barDead} />}
+        <div className={styles.barTrack}>
+          {!dead && ghostPct > mainPct && (
+            <div className={[styles.barFill, styles.barGhost, isRight ? styles.barRight : ""].join(" ")}
+              style={{ width: `${ghostPct}%` }} />
+          )}
+          {!dead && (
+            <div className={[styles.barFill, hpColor, isRight ? styles.barRight : ""].join(" ")}
+              style={{ width: `${mainPct}%` }} />
+          )}
+          {dead && <div className={styles.barDead} />}
+          <div className={[styles.hpNum, isRight ? styles.hpNumLeft : "", dead ? styles.hpNumDead : "", !dead && mainPct <= 25 ? styles.hpNumLow : ""].join(" ")}>
+            {dead ? "KO" : <><b>{currentHp}</b>/{maxHp}</>}
           </div>
         </div>
-
-        {!isRight && <div className={styles.hpNum}>{dead ? "KO" : `${currentHp}/${maxHp}`}</div>}
       </div>
     );
   }
-
-  const deckTotal = combatant.deck.length + combatant.hand.length + combatant.cooldown.length + combatant.trash.length;
-  const deckPct = deckTotal > 0 ? (combatant.deck.length / deckTotal) * 100 : 0;
 
   return (
     <div className={[styles.wrap, isRight ? styles.wrapRight : ""].join(" ")}>
@@ -126,26 +126,19 @@ export default function FightingHPBar({
         <div className={[styles.nameRow, isRight ? styles.nameRowRight : ""].join(" ")}>
           <span className={[styles.name, isInitiative ? styles.nameInitiative : ""].join(" ")}>{label}</span>
           {isThinking && <span className={styles.thinking}>Thinking…</span>}
-          <span className={styles.zoneInfo}>
-            H:{combatant.hand.length} · CD:{combatant.cooldown.length} · TR:{combatant.trash.length}
-          </span>
         </div>
 
-        {renderBar(activeCharacter, true)}
-        {/* 벤치가 활성과 다를 때만 렌더 (튜토리얼은 캐릭터 1명 → 중복 바·key 충돌 방지) */}
-        {benchChar !== activeCharacter && renderBar(benchChar, false)}
-
-        <div className={[styles.deckRow, isRight ? styles.charRowRight : ""].join(" ")}>
-          <div className={styles.barTrackWrap}>
-            <div className={[styles.barTrack, styles.deckBarTrack].join(" ")}>
-              <div className={[styles.barFill, styles.barDeck, isRight ? styles.barRight : ""].join(" ")}
-                style={{ width: `${deckPct}%` }} />
+        {/* HP 바 2개를 겹쳐 쌓는다: 현재 캐릭터가 앞, 대기 캐릭터가 뒤에서 비껴 나온다.
+            벤치가 활성과 다를 때만 두 번째 바를 렌더 (튜토리얼은 캐릭터 1명 → 중복 바·key 충돌 방지) */}
+        {(() => {
+          const hasBench = benchChar !== activeCharacter;
+          return (
+            <div className={[styles.barStack, hasBench ? styles.barStackTwo : ""].join(" ")}>
+              {hasBench && renderBar(benchChar, false)}
+              {renderBar(activeCharacter, true)}
             </div>
-          </div>
-          <div className={styles.deckCount}>{combatant.deck.length}</div>
-        </div>
-
-        <StatusBadges combatant={combatant} alignRight={isRight} combo={combo} isInitiative={isInitiative} />
+          );
+        })()}
       </div>
 
       {/* AI측 초상화는 오른쪽 */}

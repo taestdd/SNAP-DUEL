@@ -110,3 +110,52 @@
   color: var(--clr-text-2);
   border-color: rgba(176, 184, 208, 0.4);
 }
+
+/* ── 바둑판(grid) 레이아웃 ── */
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 12px 8px;
+  justify-items: center;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 6px 2px 12px;
+}
+
+.gridCell {
+  position: relative;
+  width: 124px;
+  height: 162px;
+}
+
+.pickOrder {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #06121a;
+  background: var(--clr-cyan);
+  box-shadow: 0 0 8px rgba(0, 217, 255, 0.6);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.actionsSticky {
+  display: flex;
+  gap: 10px;
+  justify-content: stretch;
+  flex-shrink: 0;
+}
+
+.actionsSticky .confirmBtn {
+  flex: 1;
+  padding: 14px 20px;
+  font-size: 1rem;
+}
