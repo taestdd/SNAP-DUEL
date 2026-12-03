@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Action, GameState } from "@/game/engine/types";
 import CardPickList from "./CardPickList";
+import CardDetailModal from "./CardDetailModal";
 import modalStyles from "./CardSelectionModal.module.css";
 import styles from "./DraftModal.module.css";
 
@@ -20,6 +21,7 @@ export default function DraftModal({
   const p1Submitted = state.draftSelections.P1 !== null;
   const aiSubmitted = state.draftSelections.AI !== null;
 
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(10);
   useEffect(() => {
     if (aiSubmitted || countdown <= 0) return;
@@ -34,8 +36,9 @@ export default function DraftModal({
   const initiativeLabel = state.initiative === "P1" ? "Player" : "AI";
 
   return (
-    <div className={modalStyles.overlay}>
-      <div className={`${modalStyles.modal} ${styles.draftModal}`}>
+    <div className={`${modalStyles.overlay} ${modalStyles.sheetOverlay}`}>
+      <div className={`${modalStyles.modal} ${modalStyles.sheet} ${p1Submitted ? modalStyles.sheetAuto : ""}`}>
+        <div className={modalStyles.grabber} />
         <div className={modalStyles.header}>
           <h2 className={modalStyles.title}>라운드 {state.round} — 드래프트</h2>
           <div className={modalStyles.subtitle}>
@@ -50,6 +53,8 @@ export default function DraftModal({
             count={maxPick}
             confirmLabel="확정"
             onConfirm={handleConfirm}
+            layout="grid"
+            onInspect={setDetailCardId}
           />
         ) : (
           <div className={styles.waitingBox}>
@@ -64,6 +69,15 @@ export default function DraftModal({
           AI: {aiSubmitted ? "✅ 확정" : `선택 중... (${remainingSec ?? countdown}s)`}
         </div>
       </div>
+
+      {detailCardId && (
+        <CardDetailModal
+          cardId={detailCardId}
+          onClose={() => setDetailCardId(null)}
+          gameState={state}
+          playerId="P1"
+        />
+      )}
     </div>
   );
 }

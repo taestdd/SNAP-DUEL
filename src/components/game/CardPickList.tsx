@@ -3,15 +3,22 @@
 import { useState } from "react";
 import { getCard } from "@/game/engine/cards";
 import CardListItem from "./CardListItem";
+import CardView from "./CardView";
 import styles from "./CardPickList.module.css";
 
 interface Props {
   candidates: string[];
   count: number;
   confirmLabel?: string;
-  onConfirm: (cardIds: string[]) => void;
+  onConfirm: (cardIds: string[], keys: string[]) => void;
   onSkip?: () => void;
+  /** true 면 정확히 count 장을 골라야 확정할 수 있다 (기본: 1장 이상) */
+  requireExact?: boolean;
   renderExtra?: (cardId: string) => React.ReactNode;
+  /** "grid" 면 카드를 바둑판 배열로 보여준다 (기본은 목록) */
+  layout?: "list" | "grid";
+  /** grid 레이아웃에서 카드 길게 누르면 상세 보기 */
+  onInspect?: (cardId: string) => void;
 }
 
 export default function CardPickList({
@@ -20,7 +27,10 @@ export default function CardPickList({
   confirmLabel = "Confirm",
   onConfirm,
   onSkip,
+  requireExact = false,
   renderExtra,
+  layout = "list",
+  onInspect,
 }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -34,7 +44,7 @@ export default function CardPickList({
   }
 
   function handleConfirm() {
-    onConfirm(selected.map((key) => key.split("::")[0]));
+    onConfirm(selected.map((key) => key.split("::")[0]), selected);
   }
 
   const selectedCount = selected.length;
@@ -49,7 +59,7 @@ export default function CardPickList({
 
   return (
     <>
-      <div className={styles.cardList}>
+      <div className={layout === "grid" ? styles.cardGrid : styles.cardList}>
         {candidates.length === 0 ? (
           <div className={styles.empty}>선택 가능한 카드가 없습니다.</div>
         ) : (
@@ -57,6 +67,23 @@ export default function CardPickList({
             const key = `${cardId}::${idx}`;
             const isSelected = selected.includes(key);
             const isDisabled = !isSelected && selectedCount >= count;
+            if (layout === "grid") {
+              return (
+                <div key={key} className={styles.gridCell}>
+                  <CardView
+                    cardId={cardId}
+                    handMode
+                    selected={isSelected}
+                    disabled={isDisabled}
+                    onClick={() => toggleCard(cardId, idx)}
+                    onLongPress={onInspect ? () => onInspect(cardId) : undefined}
+                  />
+                  {isSelected && (
+                    <span className={styles.pickOrder}>{selected.indexOf(key) + 1}</span>
+                  )}
+                </div>
+              );
+            }
             return (
               <CardListItem
                 key={key}
@@ -71,11 +98,11 @@ export default function CardPickList({
         )}
       </div>
 
-      <div className={styles.actions}>
+      <div className={layout === "grid" ? styles.actionsSticky : styles.actions}>
         <button
           type="button"
           className={styles.confirmBtn}
-          disabled={selectedCount === 0}
+          disabled={requireExact ? selectedCount !== count : selectedCount === 0}
           onClick={handleConfirm}
         >
           {confirmLabel} ({selectedCount}/{count})

@@ -5,20 +5,21 @@ import CardView from "./CardView";
 import CardDetailModal from "./CardDetailModal";
 import { getCardPlayability, deriveCardStats } from "@/game/engine/effects";
 
-const CARD_W = 110;
-const CARD_H = 144;
+const BASE_CARD_W = 124;
+const BASE_CARD_H = 162;
+const MAX_SCALE = 1.5;     // 남는 높이가 커도 카드는 이 배율까지만 키운다
 const CYCLE_DURATION = 220;
 const RIPPLE_STAGGER = 35;
 
 // 부채꼴 레이아웃
 const FAN_RADIUS = 600;     // 피벗 위치 (카드 바닥 아래 px)
-const ANGLE_PER_CARD = 3.5; // 카드 1장당 각도 (deg)
-const MAX_HALF_ANGLE = 18;  // 중앙에서 최대 각도 (deg)
+const ANGLE_PER_CARD = 6;   // 카드 1장당 각도 (deg)
+const MAX_HALF_ANGLE = 22;  // 중앙에서 최대 각도 (deg)
 const SELECTED_LIFT = 24;   // 선택 시 위로 올리는 거리 (px)
 
 // 컨테이너 폭을 넘어서지 않도록, 가장 바깥 카드가 벗어날 수 있는 최대 각도를 계산
 // (회전하면 카드 자체의 바운딩박스도 넓어지므로 중심 이동량 + 회전된 반폭을 함께 고려)
-function maxHalfAngleForWidth(containerWidth: number): number {
+function maxHalfAngleForWidth(containerWidth: number, CARD_W: number, CARD_H: number): number {
   const maxAllowed = containerWidth / 2;
   const pivotDistance = FAN_RADIUS + CARD_H / 2;
   const fits = (deg: number) => {
@@ -53,6 +54,7 @@ export default function Hand({
   onCycleHand,
   endTurnButton,
   tagButton,
+  centerButtons,
   gameState,
   playerId,
 }: {
@@ -63,12 +65,15 @@ export default function Hand({
   onCycleHand: () => void;
   endTurnButton?: React.ReactNode;
   tagButton?: React.ReactNode;
+  /** Tag·순환 버튼과 턴 종료 버튼 사이에 놓을 보조 버튼들 */
+  centerButtons?: React.ReactNode;
   gameState: GameState;
   playerId: PlayerId;
 }) {
   const [detailCard, setDetailCard] = useState<{ cardId: string; handIndex: number } | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(400);
+  const [containerHeight, setContainerHeight] = useState(BASE_CARD_H);
   const [cyclingIdx, setCyclingIdx] = useState<number | null>(null);
   const [isRippling, setIsRippling] = useState(false);
   const cycleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -76,7 +81,9 @@ export default function Hand({
 
   useLayoutEffect(() => {
     if (rowRef.current) {
-      setContainerWidth(rowRef.current.getBoundingClientRect().width);
+      const r = rowRef.current.getBoundingClientRect();
+      setContainerWidth(r.width);
+      setContainerHeight(r.height);
     }
   }, []);
 
@@ -85,6 +92,7 @@ export default function Hand({
     if (!el) return;
     const ro = new ResizeObserver(([entry]) => {
       setContainerWidth(entry.contentRect.width);
+      setContainerHeight(entry.contentRect.height);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -96,8 +104,13 @@ export default function Hand({
   }, []);
 
   const n = me.hand.length;
+  // 남는 세로 공간에 맞춰 카드를 키운다 (최소 1배, 최대 MAX_SCALE배)
+  const scale = Math.min(MAX_SCALE, Math.max(1, (containerHeight * 0.9) / BASE_CARD_H));
+  const CARD_W = BASE_CARD_W * scale;
+  const CARD_H = BASE_CARD_H * scale;
+  const cardTop = Math.max(0, (containerHeight - CARD_H) / 2);
   const cardLeft = Math.max(0, containerWidth / 2 - CARD_W / 2);
-  const maxHalfAngle = Math.min(MAX_HALF_ANGLE, maxHalfAngleForWidth(containerWidth));
+  const maxHalfAngle = Math.min(MAX_HALF_ANGLE, maxHalfAngleForWidth(containerWidth, CARD_W, CARD_H));
 
   const handleCycle = useCallback(() => {
     if (n < 2 || cyclingIdx !== null) return;
@@ -127,6 +140,7 @@ export default function Hand({
               ↺
             </button>
           </div>
+          {centerButtons && <div className={styles.headerButtons}>{centerButtons}</div>}
           <div className={styles.headerButtons}>
             {endTurnButton}
           </div>
@@ -156,7 +170,7 @@ export default function Hand({
               style={{
                 position: "absolute",
                 left: cardLeft,
-                top: 0,
+                top: cardTop,
                 width: CARD_W,
                 height: CARD_H,
                 transformOrigin: `50% calc(100% + ${FAN_RADIUS}px)`,
@@ -181,16 +195,18 @@ export default function Hand({
                   animationDelay: showRipple ? `${rippleDelay}ms` : undefined,
                 }}
               >
-                <CardView
-                  cardId={cardId}
-                  disabled={!canSelect}
-                  conditionBlocked={conditionBlocked}
-                  selected={isSelected}
-                  handMode
-                  stats={stats}
-                  onClick={() => onSelectCard(cardId, idx)}
-                  onLongPress={() => setDetailCard({ cardId, handIndex: idx })}
-                />
+                <div style={{ width: BASE_CARD_W, height: BASE_CARD_H, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+                  <CardView
+                    cardId={cardId}
+                    disabled={!canSelect}
+                    conditionBlocked={conditionBlocked}
+                    selected={isSelected}
+                    handMode
+                    stats={stats}
+                    onClick={() => onSelectCard(cardId, idx)}
+                    onLongPress={() => setDetailCard({ cardId, handIndex: idx })}
+                  />
+                </div>
               </div>
             </div>
           );

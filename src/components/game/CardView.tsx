@@ -88,7 +88,7 @@ export default function CardView({
         conditionBlocked ? styles.conditionBlocked : "",
         selected ? styles.selected : "",
       ].join(" ")}
-      style={handMode ? { backgroundImage: `url(${cardArtSrc(card.id)})` } : undefined}
+      style={handMode ? { backgroundImage: `url(${cardArtSrc(card.id)}), linear-gradient(160deg, #2c3140 0%, #171a22 100%)` } : undefined}
       onClick={handleClick}
       onPointerDown={startPress}
       onPointerUp={cancelPress}
@@ -123,8 +123,18 @@ export default function CardView({
               disabled={disabled}
             />
 
+            <div className={styles.effectChips}>
+              {card.effects.slice(0, 3).map((eff, i) => (
+                <span key={i} className={styles.effectChip}>
+                  {effectLabel(eff.type, eff.damageType)}
+                  {eff.value !== undefined ? ` ${eff.value}` : ""}
+                </span>
+              ))}
+            </div>
+
             {(card.antiAirAttack !== undefined || card.groundAttack !== undefined) && (
               <div className={styles.atkStrip}>
+                <span className={styles.atkLabel}>공중</span>
                 <span className={[styles.atkValue, effectiveAA === 0 ? styles.atkDim : ""].join(" ")}>
                   {effectiveAA}
                 </span>
@@ -132,6 +142,7 @@ export default function CardView({
                 <span className={[styles.atkValue, effectiveGA === 0 ? styles.atkDim : ""].join(" ")}>
                   {effectiveGA}
                 </span>
+                <span className={styles.atkLabel}>지상</span>
               </div>
             )}
           </div>

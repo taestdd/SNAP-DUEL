@@ -148,8 +148,13 @@ export default function MainMenu() {
       <div className={styles.shell}>
 
         <header className={styles.header}>
-          <h1 className={styles.title}>Snap Duel</h1>
-          <span className={styles.subtitle}>Card Fighting Game</span>
+          <div className={styles.headerText}>
+            <h1 className={styles.title}>Snap Duel</h1>
+            <span className={styles.subtitle}>Card Fighting Game</span>
+          </div>
+          <Link href="/tutorial" className={styles.tutorialBtn}>
+            튜토리얼
+          </Link>
         </header>
 
         {/* 내 덱 선택 */}
@@ -163,14 +168,6 @@ export default function MainMenu() {
             onCharSelect={(c) => pickChar("player", c)}
             onSwap={() => swap("player")}
           />
-        </section>
-
-        {/* 튜토리얼 */}
-        <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>처음이신가요?</h2>
-          <Link href="/tutorial" className={styles.tutorialBtn}>
-            튜토리얼 시작
-          </Link>
         </section>
 
         {/* 모드 선택 */}
