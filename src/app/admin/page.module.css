@@ -275,6 +275,17 @@
   font-size: 14px;
 }
 
+.loadError {
+  text-align: center;
+  color: #ff6b6b;
+  padding: 60px 0;
+  font-size: 14px;
+}
+
+.loadError p {
+  margin-bottom: 12px;
+}
+
 /* ── 필터 & 정렬 바 ── */
 
 .filterBar {
