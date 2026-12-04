@@ -41,7 +41,7 @@ export const ConditionCheckSchema = z.enum([
 export const CompareOpSchema = z.enum(["<", ">", "="]);
 
 export const StatTargetSchema = z.enum([
-  "cost", "delay", "ground_attack", "anti_air_attack", "advantage",
+  "cost", "delay", "ground_attack", "anti_air_attack", "advantage", "attack",
 ]);
 
 export const BuffScopeSchema = z.enum(["player", "character"]);

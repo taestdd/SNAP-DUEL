@@ -5,7 +5,7 @@ import { selectCard } from "@/game/engine/ai";
 import { registerCards } from "@/game/engine/cards";
 import { CardSchema } from "@/game/engine/cardSchema";
 import type { PlayerId } from "@/game/engine/types";
-import { makeState } from "./fixtures";
+import { makeState, atkBuff } from "./fixtures";
 
 /**
  * 비례 스탯 보정(ScalingModifier).
@@ -171,10 +171,10 @@ describe("표시 === 실제 데미지", () => {
     expect(before - after).toBe(shown);
   });
 
-  it("attackBuff와 비례 보정이 함께 걸려도 표시와 데미지가 일치한다", () => {
+  it("공격력 버프(attack)와 비례 보정이 함께 걸려도 표시와 데미지가 일치한다", () => {
     const state = makeState({
       AI: { hand: Array(4).fill("jab") },
-      P1: { status: { attackBuff: 2 } },
+      P1: { status: { buffs: [atkBuff(2)] } },
     });
     const shown = deriveCardStats(state, "P1", "sc_hand").groundAttack;
     expect(shown).toBe(6); // 손패 4 + 버프 2

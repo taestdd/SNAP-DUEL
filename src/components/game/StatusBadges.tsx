@@ -21,7 +21,6 @@ export default function StatusBadges({
     (combo > 0 && isInitiative) ||
     airborneStack >= 1 ||
     block > 0 ||
-    status.attackBuff > 0 ||
     status.exhausted ||
     status.delayAdvantage > 0 ||
     status.delayAdvantageNext > 0 ||
@@ -39,7 +38,6 @@ export default function StatusBadges({
         <span className={[styles.badge, styles.badgeAir].join(" ")}>⬆ ×{airborneStack}</span>
       )}
       {block > 0 && <span className={styles.badge}>🛡 {block}</span>}
-      {status.attackBuff > 0 && <span className={styles.badge}>ATK+{status.attackBuff}</span>}
       {status.exhausted && (
         <span className={[styles.badge, styles.badgeWarn].join(" ")}>EXHAUSTED</span>
       )}

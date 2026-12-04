@@ -32,7 +32,7 @@ export function dealsDamage(state: GameState, player: PlayerId, card: Card): boo
 function effectiveDamage(state: GameState, player: PlayerId, card: Card, oppAirborneStack: number): number {
   let total = 0;
 
-  // 실효 공격 스탯(statModifiers·attackBuff 반영)이 실제 데미지 모델 — 엔진(effects.ts)과 일치.
+  // 실효 공격 스탯(statModifiers·buffs 반영)이 실제 데미지 모델 — 엔진(effects.ts)과 일치.
   // ground는 상대가 지상일 때만, anti-air는 상대가 공중일 때만 적중.
   const stats = deriveCardStats(state, player, card.id);
   if (oppAirborneStack === 0) total += stats.groundAttack;

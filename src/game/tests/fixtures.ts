@@ -7,7 +7,7 @@
  *
  * 프로덕션 코드는 일절 건드리지 않는다 — 전부 추가 전용.
  */
-import type { Card, CharacterDef, Combatant, GameState, PlayerId } from "@/game/engine/types";
+import type { Buff, Card, CharacterDef, Combatant, GameState, PlayerId } from "@/game/engine/types";
 import { initCards } from "@/game/engine/cards";
 import { initCharacters } from "@/game/engine/characters";
 
@@ -73,7 +73,7 @@ function makeCombatant(id: PlayerId, o: CombatantOverrides = {}): Combatant {
     activeCharacter: active,
     characterHp: o.characterHp ?? { [active]: hp, [bench]: 30 },
     airborneStack: o.airborneStack ?? 0,
-    status: { attackBuff: 0, delayAdvantage: 0, delayAdvantageNext: 0, exhausted: false, buffs: [], poisons: [], ...o.status },
+    status: { delayAdvantage: 0, delayAdvantageNext: 0, exhausted: false, buffs: [], poisons: [], ...o.status },
     deck: o.deck ?? [],
     hand: o.hand ?? [],
     trash: o.trash ?? [],
@@ -129,4 +129,15 @@ export function makeState(o: StateOverrides = {}): GameState {
 /** animScript에서 actor 순서만 뽑아내는 헬퍼 (해결 순서 검증용) */
 export function resolveOrder(state: GameState): PlayerId[] {
   return state.animScript.map((e) => e.actor);
+}
+
+/**
+ * buff_attack 효과가 쌓는 것과 같은 모양의 공격력 버프 (다음 공격 카드 1장 +n).
+ * effects.test의 "buff_attack 효과" 테스트가 실제 효과 결과와 이 모양이 같은지 확인한다.
+ */
+export function atkBuff(n: number): Buff {
+  return {
+    label: "ATK+", stat: "attack", delta: n, scope: "player",
+    duration: { type: "uses", remaining: 1 }, filter: { cardType: "attack" },
+  };
 }

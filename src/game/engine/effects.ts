@@ -11,7 +11,6 @@ import {
   moveCardsBetweenZones,
   insertCards,
   syncExhausted,
-  clearAttackBuff,
   evaluateModifiers,
   evaluateBuffs,
   consumeUseBuffs,
@@ -125,7 +124,7 @@ const EFFECT_HANDLERS: Record<EffectType, EffectHandler> = {
    * damage 효과 — "순수 체력 차감". 공격(attack)과는 별개의 개념이다.
    *
    * 공격과 달리 의도적으로 다음을 **하지 않는다**:
-   *  - attackBuff를 참조하지 않는다 (합산도, 소모도 없음) — 버프는 공격 전용
+   *  - 공격력 버프(ground_attack/anti_air_attack/attack)를 받지 않는다 — 버프는 공격 전용
    *  - statModifiers 보정을 받지 않는다 (보정 대상 스탯은 공격력뿐)
    *  - 적중으로 취급되지 않는다 → 이니셔티브/어드밴티지/카운터를 유발하지 못한다
    *  - 핸드의 스탯 표시(deriveCardStats)에 집계되지 않는다
@@ -248,12 +247,27 @@ const EFFECT_HANDLERS: Record<EffectType, EffectHandler> = {
     );
   },
 
+  /**
+   * buff_attack — "다음 공격 카드 1장의 공격력 +N".
+   * 일반 `buff` 효과의 축약형으로, status.buffs에 아래 버프 하나를 쌓는다:
+   *  - stat `attack`(수단을 가리지 않음 — 없던 수단은 열지 않는다)
+   *  - 공격 카드 1회 사용으로 소모(빗나가도 소모), 플레이어 스코프(태그해도 유지)
+   *  - 라운드 경계에서 다른 버프와 함께 소멸
+   */
   buff_attack: (state, effect, ctx) => {
     const target = resolveTarget(effect, ctx.player);
     const amount = effect.value ?? 0;
+    const buff: Buff = {
+      label: "ATK+",
+      stat: "attack",
+      delta: amount,
+      duration: { type: "uses", remaining: 1 },
+      scope: "player",
+      filter: { cardType: "attack" },
+    };
     return pushLog(
-      updateStatus(state, target, { attackBuff: (state[target].status.attackBuff ?? 0) + amount }),
-      `${target} gains ATK +${amount}`,
+      updateStatus(state, target, { buffs: [...(state[target].status.buffs ?? []), buff] }),
+      `${target} gains ATK +${amount} (next attack)`,
     );
   },
 
@@ -413,9 +427,9 @@ function tagEffectContext(player: PlayerId): EffectContext {
  *
  * damage 효과와 달리 다음을 모두 수행한다:
  *  - statModifiers의 ground_attack / anti_air_attack 보정을 반영
- *  - attackBuff를 합산한 뒤 소모(clearAttackBuff)
+ *  - 공격력 버프(status.buffs)를 합산 — 소모는 카드 사용 시 consumeUseBuffs가 한다
  *  - 연결되면 적중으로 취급 → 이니셔티브/어드밴티지/카운터의 트리거가 된다
- *  - 핸드 표시(deriveCardStats)와 같은 식(base + mods + attackBuff)을 사용
+ *  - 핸드 표시(deriveCardStats)와 같은 함수(deriveAttackPower)를 사용
  *
  * 지상/대공 선택은 카드가 고르는 게 아니라 **대상의 체공 상태**가 결정한다.
  *
@@ -430,11 +444,11 @@ function tagEffectContext(player: PlayerId): EffectContext {
  *
  * `groundAttack: 0` / `antiAirAttack: 0`은 "그 공격 수단이 없다"는 뜻이다
  * (지상 전용 카드가 `antiAirAttack: 0`으로 체공 상대를 못 때리는 것이 그 규칙).
- * 그래서 스탯을 가리지 않는 `status.attackBuff`는 **없던 수단을 새로 열지 않는다** —
- * 열어 주면 지상 전용 카드가 버프받는 동안 대공 카드로 둔갑한다.
+ * 그래서 스탯을 가리지 않는 `attack` 보정(버프·statModifiers, buff_attack 효과)은
+ * **없던 수단을 새로 열지 않는다** — 열어 주면 지상 전용 카드가 버프받는 동안 대공 카드로 둔갑한다.
  *
  * 예외는 양쪽 다 0인 카드다. 이 카드는 "수치를 전부 밖에서 받는 공격 카드"이므로
- * 지상·대공 양쪽 수단을 가진 것으로 보고 attackBuff를 받는다.
+ * 지상·대공 양쪽 수단을 가진 것으로 보고 `attack` 보정을 받는다.
  * (수단을 특정하고 싶으면 `buff` 효과나 statModifiers로 해당 스탯을 올리면 된다 —
  *  그쪽은 어느 스탯인지 스스로 밝히므로 그 수단만 열린다)
  */
@@ -449,15 +463,15 @@ export function deriveAttackPower(
   const ground = Math.max(0, (card.groundAttack ?? 0) + (mods.ground_attack ?? 0) + (buffs.ground_attack ?? 0));
   const antiAir = Math.max(0, (card.antiAirAttack ?? 0) + (mods.anti_air_attack ?? 0) + (buffs.anti_air_attack ?? 0));
 
-  const attackBuff = state[player].status.attackBuff ?? 0;
-  if (attackBuff === 0) return { ground, antiAir };
+  const sharedAttack = (mods.attack ?? 0) + (buffs.attack ?? 0);
+  if (sharedAttack === 0) return { ground, antiAir };
 
   // 수단이 하나도 없는 공격 카드만 양쪽으로 취급 (스킬 카드는 애초에 공격하지 않는다)
   const noMeans = card.cardType === "attack" && ground === 0 && antiAir === 0;
 
   return {
-    ground: ground > 0 || noMeans ? ground + attackBuff : 0,
-    antiAir: antiAir > 0 || noMeans ? antiAir + attackBuff : 0,
+    ground: ground > 0 || noMeans ? ground + sharedAttack : 0,
+    antiAir: antiAir > 0 || noMeans ? antiAir + sharedAttack : 0,
   };
 }
 
@@ -480,8 +494,7 @@ function applyAttackStats(
   if (!swing) return { state, landed: false, connected: false };
 
   const hpBefore = state[opponent].hp;
-  let s = dealDamage(state, opponent, swing.amount, swing.label);
-  s = clearAttackBuff(s, player);
+  const s = dealDamage(state, opponent, swing.amount, swing.label);
 
   // 스윙은 닿았다(landed). 다만 블록에 전부 흡수되면 체력이 그대로 → 적중은 아님
   return { state: s, landed: true, connected: s[opponent].hp < hpBefore };
@@ -574,8 +587,8 @@ export function getEffectiveCost(state: GameState, player: PlayerId, card: Card)
 
 /**
  * 카드의 실효 스탯을 한 번에 계산하는 표시·미리보기용 단일 진실원.
- * statModifiers(조건부 보정) + status 버프(delayAdvantage/attackBuff)를 모두 합산하며,
- * 공격력은 전투 해결(applyCardEffectsWithPause)과 동일한 식(base + mods + attackBuff)을 쓴다.
+ * statModifiers(조건부 보정) + status.buffs + delayAdvantage를 모두 합산하며,
+ * 공격력은 전투 해결(applyCardEffectsWithPause)과 같은 함수(deriveAttackPower)를 쓴다.
  */
 export function deriveCardStats(state: GameState, player: PlayerId, cardId: string): CardStats {
   const card = getCard(cardId);

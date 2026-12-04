@@ -223,7 +223,7 @@ describe("스코프 — 태그 시 소멸 여부", () => {
       stat: "ground_attack", delta: -2, scope: "character",
       duration: { type: "turns", remaining: 3 },
     };
-    let s = makeState({ AI: { status: { attackBuff: 0, delayAdvantage: 0, delayAdvantageNext: 0, exhausted: false, buffs: [enemyCharBuff] } } });
+    let s = makeState({ AI: { status: { delayAdvantage: 0, delayAdvantageNext: 0, exhausted: false, buffs: [enemyCharBuff] } } });
 
     // 내가 태그해도 상대 버프는 그대로
     s = applyTagSwitch(s, "P1");
