@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Action, GameState } from "@/game/engine/types";
 import { getBenchChar, isSetupTurnOf } from "@/game/engine/stateHelpers";
 import { getCard } from "@/game/engine/cards";
-import { shuffle } from "@/game/engine/rng";
 import type { ClaudeDecisionEntry } from "@/hooks/useClaudeOpponent";
 import { useArenaAnimation } from "@/game/animation/useArenaAnimation";
 import { useGameTransitions } from "@/hooks/useGameTransitions";
@@ -32,7 +31,6 @@ export default function GameScreen({
   dispatch,
   isAiThinking,
   isTagAnimating = false,
-  disableAiDraft = false,
   onExit,
   onRetry,
   topInset = 0,
@@ -43,7 +41,6 @@ export default function GameScreen({
   dispatch: React.Dispatch<Action>;
   isAiThinking: boolean;
   isTagAnimating?: boolean;
-  disableAiDraft?: boolean;
   onExit?: () => void;
   /** 제공되면 햄버거 메뉴에 "다시하기" 항목이 노출됨 (튜토리얼 등) */
   onRetry?: () => void;
@@ -114,21 +111,6 @@ export default function GameScreen({
     : { count: state.comboCount, holder: state.initiative };
   const isP1Initiative = effectiveCombo.holder === "P1";
   const isAIInitiative = effectiveCombo.holder === "AI";
-
-  // ROUND_DRAFT: AI 자동 드래프트 (10초 후) — 온라인 모드에서는 비활성화
-  useEffect(() => {
-    if (disableAiDraft) return;
-    if (state.phase !== "ROUND_DRAFT") return;
-    if (state.draftSelections.AI !== null) return;
-
-    const t = setTimeout(() => {
-      const cardIds = shuffle([...state.AI.deck]).slice(0, 3);
-      dispatch({ type: "SUBMIT_DRAFT", player: "AI", cardIds });
-    }, 10000);
-
-    return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [disableAiDraft, state.phase, state.draftSelections.AI]);
 
   const [logOpen, setLogOpen] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);

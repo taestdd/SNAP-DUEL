@@ -207,7 +207,6 @@ export function HostGameApp({
       dispatch={wrappedDispatch}
       isAiThinking={waitingGuest}
       isTagAnimating={isTagAnimating}
-      disableAiDraft
       onExit={onExit}
       turnTimer={
         timedActor && remainingMs !== null
@@ -382,7 +381,6 @@ export function GuestGameApp({
       state={flippedState}
       dispatch={guestDispatch}
       isAiThinking={!isGuestTurn && (localState?.phase === "SETUP_INIT" || localState?.phase === "SETUP_OTHER")}
-      disableAiDraft
       onExit={onExit}
       turnTimer={
         timedActor && remainingMs !== null

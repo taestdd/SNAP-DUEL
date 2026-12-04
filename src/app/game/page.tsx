@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useState, Suspense } from "react";
+import { useCallback, useReducer, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { gameReducer } from "@/game/engine/reducer";
 import { createInitialState, getDeckRegistry } from "@/game/engine/state";
-import { selectDiscards } from "@/game/engine/ai";
 import type { PlayerId, SetupConfig } from "@/game/engine/types";
 import GameScreen from "@/components/game/GameScreen";
 import { useGameData } from "@/hooks/useGameData";
@@ -12,6 +11,7 @@ import { useFlowDriver } from "@/hooks/useFlowDriver";
 import { useTagAnimating } from "@/hooks/useTagAnimating";
 import { useTurnTimer } from "@/hooks/useTurnTimer";
 import { useClaudeOpponent } from "@/hooks/useClaudeOpponent";
+import { useLocalAiOpponent } from "@/hooks/useLocalAiOpponent";
 import { decodeSetupParams, type OpponentType } from "@/lib/setupConfig";
 
 function GameApp({ config, aiConfig, onExit, noTimeLimit = false, opponentType = "local" }: {
@@ -28,7 +28,6 @@ function GameApp({ config, aiConfig, onExit, noTimeLimit = false, opponentType =
     undefined,
     () => createInitialState(config, aiConfig)
   );
-  const [localAiThinking, setLocalAiThinking] = useState(false);
   const isTagAnimating = useTagAnimating(state);
   const isClaude = opponentType === "claude";
 
@@ -55,41 +54,11 @@ function GameApp({ config, aiConfig, onExit, noTimeLimit = false, opponentType =
     deckHint,
   });
 
-  // 로컬 규칙 AI: SETUP 카드+태그 선택
-  useEffect(() => {
-    if (isClaude) return;
-    const shouldAiAct =
-      (state.phase === "SETUP_INIT" && state.initiative === "AI") ||
-      (state.phase === "SETUP_OTHER" && state.initiative === "P1");
-    if (!shouldAiAct || isTagAnimating) return;
-    setLocalAiThinking(true);
-    const t = setTimeout(() => {
-      setLocalAiThinking(false);
-      dispatch({ type: "AI/SETUP_AUTO" });
-    }, 800);
-    return () => clearTimeout(t);
-  }, [isClaude, state.phase, state.initiative, isTagAnimating]);
-
-  // 로컬 규칙 AI: 카드 선택 효과
-  useEffect(() => {
-    if (isClaude) return;
-    if (state.phase !== "WAITING_SELECTION" || !state.pendingSelection) return;
-    if (state.pendingSelection.selectingPlayer !== "AI") return;
-    const { candidates, count } = state.pendingSelection;
-    const autoSelected = candidates.slice(0, count);
-    if (autoSelected.length > 0) dispatch({ type: "SELECTION/CONFIRM", selectedCards: autoSelected });
-    else dispatch({ type: "SELECTION/SKIP" });
-  }, [isClaude, state.phase, state.pendingSelection]);
-
-  // 로컬 규칙 AI: 자기 초과분 버리기 (P1 것은 DiscardModal 대기)
-  useEffect(() => {
-    if (isClaude) return;
-    if (state.phase !== "WAITING_DISCARD" || !state.pendingDiscard) return;
-    if (state.pendingDiscard.player !== "AI") return;
-    const discardCards = selectDiscards(state, "AI", state.pendingDiscard.count);
-    dispatch({ type: "DISCARD/CONFIRM", discardCards });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isClaude, state.phase, state.pendingDiscard]);
+  // 로컬 규칙 AI: 같은 4개 결정 지점을 ai.ts로 처리 (Claude 상대와 상호 배타적)
+  const { thinking: localAiThinking } = useLocalAiOpponent(state, dispatch, {
+    enabled: !isClaude,
+    isTagAnimating,
+  });
 
   // 싱글플레이는 P1 창만 표시 (AI는 즉시 행동하므로 타이머 무의미)
   const turnTimer =
@@ -103,7 +72,6 @@ function GameApp({ config, aiConfig, onExit, noTimeLimit = false, opponentType =
       dispatch={dispatch}
       isAiThinking={isClaude ? claudeThinking : localAiThinking}
       isTagAnimating={isTagAnimating}
-      disableAiDraft={isClaude}
       onExit={onExit}
       turnTimer={turnTimer}
       claudeDecisionLog={isClaude ? claudeDecisionLog : undefined}

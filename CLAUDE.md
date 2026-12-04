@@ -136,7 +136,9 @@ src/
 │
 ├── hooks/
 │   ├── useGameData.ts              # 카드/덱/캐릭터 병렬 로딩 훅
-│   ├── useFlowDriver.ts            # 페이즈 자동전환 (TURN_START/RESOLVE/TURN_END)
+│   ├── useFlowDriver.ts            # 페이즈 자동전환 (TURN_START/RESOLVE/TURN_END) — 싱글·온라인·튜토리얼 공용
+│   ├── useLocalAiOpponent.ts       # 로컬 규칙 AI의 4개 결정 지점 (싱글·튜토리얼 공용)
+│   ├── useClaudeOpponent.ts        # Claude 상대의 4개 결정 지점
 │   ├── useGameTransitions.ts       # 상태 전환 감지 단일 진실원 (detectTransitions + 핸들러 훅)
 │   ├── useTagAnimating.ts          # 태그 연출 재생 중 여부 (useGameTransitions 소비자)
 │   └── useTurnTimer.ts             # 턴 시간제약 (20s) — 만료 시 TURN/TIMEOUT 디스패치
@@ -383,12 +385,17 @@ AI 대전에서 상대 결정 주체를 규칙 기반 `ai.ts` 대신 Claude API�
 **AI가 결정해야 하는 4개 지점** — 전부 "밖에서 결정 → 완성된 액션을 디스패치" 모양으로 통일되어 있다
 (리듀서는 순수 동기 함수라 그 안에서 네트워크 호출을 할 수 없기 때문):
 
-| 지점 | 로컬 규칙 (기존) | Claude 모드 |
+| 지점 | 로컬 규칙 (`useLocalAiOpponent`) | Claude 모드 (`useClaudeOpponent`) |
 |---|---|---|
-| SETUP 카드+태그 | 리듀서가 `selectCard`/`shouldTag` 직접 호출 (`AI/SETUP_AUTO`) | 훅이 결정을 받아와 `AI/SETUP_DECIDE { tag, play }`로 디스패치 |
-| WAITING_SELECTION | `page.tsx` 훅이 즉시 첫 N장 선택 | 같은 훅이 API 결과로 `SELECTION/CONFIRM`/`SKIP` |
-| ROUND_DRAFT | `GameScreen.tsx` 훅이 랜덤 3장 | 같은 자리, `disableAiDraft`로 로컬 훅을 끄고 Claude 훅이 대신 처리 |
-| WAITING_DISCARD(AI) | `page.tsx` 훅이 `selectDiscards`로 즉시 처리 | 같은 자리, API 결과로 처리 |
+| SETUP 카드+태그 | `AI/SETUP_AUTO` — 리듀서가 `selectCard`/`shouldTag`(튜토리얼은 스크립트) 호출 | 훅이 결정을 받아와 `AI/SETUP_DECIDE { tag, play }`로 디스패치 |
+| WAITING_SELECTION | 즉시 첫 N장 선택 | API 결과로 `SELECTION/CONFIRM`/`SKIP` |
+| ROUND_DRAFT | `selectDraftCards` | API 결과로 `SUBMIT_DRAFT` |
+| WAITING_DISCARD(AI) | `selectDiscards`로 즉시 처리 | API 결과로 처리 |
+
+**`useLocalAiOpponent`**(`hooks/useLocalAiOpponent.ts`)가 로컬 규칙 쪽 4개 지점을 한 곳에서 처리한다.
+싱글플레이(`app/game/page.tsx`)와 튜토리얼이 같은 훅을 쓴다 — 예전엔 SETUP·선택·버리기는
+`page.tsx`, 드래프트는 `GameScreen.tsx`(랜덤 3장), 튜토리얼은 전부 자체 복사본으로 흩어져 있었다.
+GameScreen은 이제 AI 결정을 하지 않는다(온라인은 상대가 사람이라 애초에 해당 없음).
 
 이 통일 작업 과정에서 AI의 초과 버리기도 리듀서 내부(`discardAIExcess`, 삭제됨)에서
 P1과 같은 `WAITING_DISCARD` 경로로 옮겨졌다 — `PendingDiscard.player`로 누구 차례인지 구분하고,
@@ -396,7 +403,7 @@ P1과 같은 `WAITING_DISCARD` 경로로 옮겨졌다 — `PendingDiscard.player
 동시에 초과해도 순차 처리한다.
 
 **`useClaudeOpponent`**(`hooks/useClaudeOpponent.ts`)가 위 4곳에서 `POST /api/ai/move`를 호출한다.
-로컬 규칙 효과들과 정확히 같은 트리거 조건 위에서 동작하며, 두 경로는 `isClaude`로 상호 배타적이다.
+`useLocalAiOpponent`와 정확히 같은 트리거 조건 위에서 동작하며, 두 훅은 `enabled`(`isClaude`)로 상호 배타적이다.
 
 **서버 라우트**(`app/api/ai/move/route.ts`):
 - `kind: "setup" | "selection" | "draft" | "discard"` + 그 시점의 `GameState`(AI가 항상 Claude 쪽)를 받는다.
