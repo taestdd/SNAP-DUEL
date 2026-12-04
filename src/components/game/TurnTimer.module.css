@@ -1,6 +1,7 @@
 .pill {
   position: absolute;
-  top: 6px;
+  top: auto;
+  bottom: 6px; /* 큐 헤더(이름·View 버튼)를 가리지 않도록 아래쪽 */
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
@@ -49,4 +50,41 @@
 @keyframes timerPulse {
   0%, 100% { transform: translateX(-50%) scale(1); }
   50% { transform: translateX(-50%) scale(1.12); }
+}
+
+/* HUD 중앙 큰 숫자 */
+.hudTimer {
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hudTimer .seconds {
+  display: block;
+  min-width: 0;
+  font-size: 30px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  color: #ffe08a;
+  text-shadow: 0 0 10px rgba(255, 190, 60, 0.7), 0 2px 0 rgba(0, 0, 0, 0.8);
+}
+
+.hudTimer.theirs {
+  opacity: 0.6;
+}
+
+.hudTimer.urgent {
+  border: none;
+  animation: hudTimerPulse 0.5s ease-in-out infinite;
+}
+
+.hudTimer.urgent .seconds {
+  color: #ff5a5a;
+  text-shadow: 0 0 12px rgba(255, 60, 60, 0.8), 0 2px 0 rgba(0, 0, 0, 0.8);
+}
+
+@keyframes hudTimerPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
 }

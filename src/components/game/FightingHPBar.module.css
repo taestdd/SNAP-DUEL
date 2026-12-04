@@ -1,9 +1,9 @@
 .wrap {
   display: flex;
   flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 14px;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 6px;
   width: 100%;
   box-sizing: border-box;
 }
@@ -19,8 +19,8 @@
 /* ── 초상화 ── */
 .portraits {
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 46px;
+  height: 46px;
   flex-shrink: 0;
 }
 
@@ -44,8 +44,8 @@
 }
 
 .portraitActive {
-  width: 52px;
-  height: 52px;
+  width: 38px;
+  height: 38px;
   top: 0;
   left: 0;
   z-index: 2;
@@ -54,8 +54,8 @@
 }
 
 .portraitBench {
-  width: 36px;
-  height: 36px;
+  width: 26px;
+  height: 26px;
   bottom: 0;
   right: 0;
   z-index: 1;
@@ -106,14 +106,34 @@
   text-shadow: 0 0 8px rgba(255, 204, 68, 0.55);
 }
 
+.zoneInfoRight {
+  justify-content: flex-end;
+}
+
 .zoneInfo {
-  font-size: 10px;
-  opacity: 0.45;
+  display: flex;
+  gap: 6px;
+  font-size: 9px;
+  opacity: 0.6;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   min-width: 0;
 }
+
+.portraitFallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.hpNumLow { color: var(--clr-danger); }
+.hpNumDead { opacity: 0.5; }
+.hpNum b { font-size: 12px; font-weight: 800; }
 
 .thinking {
   font-size: 10px;
@@ -267,7 +287,7 @@
   font-size: 10px;
   font-weight: 700;
   flex-shrink: 0;
-  min-width: 36px;
+  min-width: 40px;
   text-align: right;
   opacity: 0.85;
 }
@@ -279,4 +299,96 @@
   min-width: 14px;
   text-align: right;
   opacity: 0.85;
+}
+
+/* ── 겹쳐진 HP 바 스택 (격투 게임식 사선 바) ── */
+.barStack {
+  position: relative;
+  width: 100%;
+  height: 24px;
+}
+
+.barStackTwo {
+  height: 42px;
+}
+
+.stackBar {
+  position: absolute;
+  height: 24px;
+  border-radius: 2px;
+  background: #07091a;
+  border: 2px solid #d9dde8;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 3px 8px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+  transform: skewX(-18deg); /* 왼쪽(나): 오른쪽 위로 기울어진 평행사변형 */
+  transition: transform 280ms ease, opacity 280ms ease;
+}
+
+.stackBarRight {
+  transform: skewX(18deg); /* AI 쪽은 좌우 대칭 */
+}
+
+/* 현재 캐릭터: 앞, 굵게 */
+.stackBarActive {
+  top: 0;
+  left: 0;
+  right: 12px;
+  z-index: 2;
+}
+
+/* 대기 캐릭터: 뒤, 아래로 비껴 나오고 살짝 얇다 */
+.stackBarBench {
+  top: 20px;
+  left: 12px;
+  right: 0;
+  z-index: 1;
+  height: 20px;
+  opacity: 0.9;
+  border-color: #9aa0b4;
+}
+
+.stackBarActive.stackBarRight {
+  left: 12px;
+  right: 0;
+}
+
+.stackBarBench.stackBarRight {
+  left: 0;
+  right: 12px;
+}
+
+.stackBar .barTrack {
+  height: 100%;
+  border: none;
+  background: transparent;
+}
+
+/* 위쪽 하이라이트 줄 — 유리 같은 광택 */
+.stackBar .barTrack::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 숫자는 바 안쪽 끝에 얹는다 (기울임을 상쇄해 글자는 똑바로) */
+.stackBar .hpNum {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%) skewX(18deg);
+  min-width: 0;
+  z-index: 3;
+  color: #fff;
+  opacity: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.stackBarRight .hpNum,
+.stackBar .hpNumLeft {
+  right: auto;
+  left: 10px;
+  transform: translateY(-50%) skewX(-18deg);
 }

@@ -10,9 +10,12 @@ const URGENT_MS = 5_000;
 export default function TurnTimer({
   remainingMs,
   isMyTimer,
+  variant = "pill",
 }: {
   remainingMs: number;
   isMyTimer: boolean;
+  /** "hud": 상단 HUD 중앙에 쓰는 큰 숫자 (격투 게임 라운드 타이머 느낌) */
+  variant?: "pill" | "hud";
 }) {
   const seconds = Math.ceil(remainingMs / 1000);
   const urgent = isMyTimer && remainingMs < URGENT_MS;
@@ -20,12 +23,12 @@ export default function TurnTimer({
   return (
     <div
       className={[
-        styles.pill,
+        variant === "hud" ? styles.hudTimer : styles.pill,
         isMyTimer ? styles.mine : styles.theirs,
         urgent ? styles.urgent : "",
       ].join(" ")}
     >
-      <span className={styles.icon}>⏱</span>
+      {variant === "pill" && <span className={styles.icon}>⏱</span>}
       <span className={styles.seconds}>{seconds}</span>
     </div>
   );

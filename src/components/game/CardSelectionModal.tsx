@@ -15,8 +15,9 @@ export default function CardSelectionModal({ pendingSelection, onConfirm, onSkip
   const { candidates, count, fromZone, toZone } = pendingSelection;
 
   return (
-    <div className={styles.overlay}>
-      <div className={styles.modal}>
+    <div className={`${styles.overlay} ${styles.sheetOverlay}`}>
+      <div className={`${styles.modal} ${styles.sheet}`}>
+        <div className={styles.grabber} />
         <div className={styles.header}>
           <h2 className={styles.title}>
             {isCostPayment ? `코스트: ${fromZone}에서 ${count}장 선택` : `${fromZone}에서 ${count}장 선택`}
@@ -34,6 +35,7 @@ export default function CardSelectionModal({ pendingSelection, onConfirm, onSkip
           confirmLabel="확정"
           onConfirm={onConfirm}
           onSkip={onSkip}
+          layout="grid"
         />
       </div>
     </div>

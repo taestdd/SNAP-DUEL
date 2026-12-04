@@ -1,7 +1,3 @@
-.draftModal {
-  width: min(560px, 92vw);
-}
-
 .effectRow {
   display: flex;
   flex-wrap: wrap;

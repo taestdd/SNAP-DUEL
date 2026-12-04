@@ -39,3 +39,36 @@
   font-size: 0.8rem;
   color: var(--clr-text-muted);
 }
+
+/* ── 바텀시트 (드래프트·버리기·카드 선택 공용) ── */
+.sheetOverlay {
+  align-items: flex-end;
+}
+
+.sheet {
+  width: min(480px, 100%);
+  height: min(88dvh, 800px);
+  max-height: none;
+  border-radius: 16px 16px 0 0;
+  border-bottom: none;
+  padding: 10px 16px max(16px, env(safe-area-inset-bottom));
+  animation: sheetUp 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sheetAuto {
+  height: auto;
+}
+
+.grabber {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+  margin: 0 auto 2px;
+  flex-shrink: 0;
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}

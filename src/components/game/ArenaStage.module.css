@@ -10,13 +10,16 @@
   align-items: flex-end;
   justify-content: center;
   gap: clamp(0px, 1vw, 4px);
-  transform-origin: center bottom;
+  /* 줌 기준점 = 발 위치(위에서 2/3 지점) */
+  transform-origin: center var(--feet-y);
   /* scale + transition 모두 ArenaStage에서 인라인 제어(줌인 빠르게 / 줌아웃 부드럽게).
      아래는 인라인이 없을 때의 폴백 기본값. */
   transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .arena {
+  --fighter-h: clamp(110px, 28vw, 160px); /* 캐릭터 높이 (FighterSprite 와 공유) */
+  --feet-y: 66.667%; /* 발(바닥선) 위치: 전투 화면 위에서 2/3 지점 — 위쪽은 공중 연출 여유 */
   display: block;
   height: 100%;
   background: linear-gradient(180deg, #0d1428 0%, #111b35 60%, #16243f 100%);
@@ -35,6 +38,8 @@
   /* 최소 260px 고정 → 공간 부족 시 위(하늘)부터 잘림. 컨테이너가 더 크면 채움 */
   background-size: auto max(260px, 100%);
   background-position: left bottom;
+  /* 배경(거리) 하단 = 캐릭터 발 위치. 그 아래는 .arena::before 바닥면 */
+  inset: 0 0 calc(100% - var(--feet-y)) 0;
   opacity: 0.55;
   image-rendering: pixelated;
   /* 공격자 복귀(360ms)와 배경 이동을 맞춰 "적이 밀리는" 착시를 동기화 */
@@ -42,10 +47,26 @@
   z-index: 0;
 }
 
+/* 캐릭터 발 아래 바닥면 */
+.arena::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: var(--feet-y);
+  /* 바닥: 가로 결 + 위쪽 반사광 → 아래로 어두워진다 (스테이지 바닥 느낌) */
+  background:
+    repeating-linear-gradient(180deg, rgba(120, 160, 255, 0.10) 0 1px, transparent 1px 22px),
+    linear-gradient(180deg, rgba(90, 120, 220, 0.22) 0%, rgba(90, 120, 220, 0) 35%),
+    linear-gradient(180deg, #1b2342 0%, #090c1c 100%);
+  z-index: 0;
+}
+
 .arena::after {
   content: "";
   position: absolute;
-  bottom: 0;
+  top: var(--feet-y);
   left: 0;
   right: 0;
   height: 2px;
@@ -128,6 +149,7 @@
   position: relative;
   z-index: 1;
   margin-bottom: 0;
+  bottom: calc(100% - var(--feet-y)); /* 바닥선에 발이 오도록 끌어올림 */
 }
 
 /* 공격 성공 시 상대쪽으로 전진(translateX). knockback keyframe과 분리된 래퍼라 서로 간섭 없음.
