@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useEffectEvent } from "react";
 import type {
   Action,
   ActionTag,
@@ -146,9 +146,6 @@ export function useArenaAnimation(
   const [animRunning, setAnimRunning] = useState(false);
   const [animLog, setAnimLog] = useState<string[]>([]);
 
-  // dispatch 레퍼런스 (타이머 클로저에서 안정적으로 사용)
-  const dispatchRef = useRef(dispatch);
-  useEffect(() => { dispatchRef.current = dispatch; });
 
   // ── 상태 전환 반응 (태그 연출 / 라운드 idle 리셋 / 착지) ─────────────────────
   // 전환 감지는 useGameTransitions가 단일 담당 — prevXRef를 직접 두지 않는다.
@@ -204,7 +201,12 @@ export function useArenaAnimation(
   }, []);
 
   // ── ANIMATING 진입: animScript → 이벤트 큐 생성 + 완료 타이머 ────────────────
-  useEffect(() => {
+  // set-state-in-effect 예외: 페이즈 진입/이탈 시점에 연출 상태 전체를 초기화하고 타이머를
+  // 거는 "페이즈 동안의 재생" 효과다(CLAUDE.md 전환 감지 규칙의 예외 항목). 렌더 중 조정으로
+  // 옮기면 타이머·큐 생성이 effect와 렌더로 쪼개져 오히려 읽기 어려워진다.
+  // 페이즈가 바뀔 때만 실행하고, animScript 등 나머지는 그 시점의 최신 state를 읽는다
+  // (animScript는 ANIMATING 진입 시 한 번만 설정된다).
+  const syncToPhase = useEffectEvent(() => {
     if (state.phase !== "ANIMATING") {
       setAnimRunning(false);
       setDisplayedHp(null);
@@ -241,18 +243,20 @@ export function useArenaAnimation(
       return Math.max(m, e.delay + freeze);
     }, 0);
     const t = setTimeout(
-      () => dispatchRef.current({ type: "ANIM/DONE" }),
+      () => dispatch({ type: "ANIM/DONE" }),
       maxDelay + ANIM_DONE_BUFFER_MS,
     );
     return () => clearTimeout(t);
-  // animScript는 ANIMATING 진입 시 한 번만 설정되므로 phase만 의존
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.phase]);
+  });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 위 사유 참고
+  useEffect(() => syncToPhase(), [state.phase]);
 
   // ── GAME_OVER: KO 포즈 ───────────────────────────────────────────────────────
+  // set-state-in-effect 예외: 위와 같은 "페이즈 동안" 효과 (GAME_OVER 진입 시 KO 포즈)
   useEffect(() => {
     if (state.phase !== "GAME_OVER") return;
     if (state.winner === "AI") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPlayerPose("ko");
       setPlayerPoseKey((k) => k + 1);
     } else if (state.winner === "P1") {

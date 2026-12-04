@@ -6,14 +6,12 @@ const eslintConfig = [
   ...next,
   ...nextTs,
   {
-    // Next 16 / React 19에서 새로 번들된 React Compiler 계열 규칙들.
-    // 기존 애니메이션 훅(useArenaAnimation 등)이 reducer 상태를 로컬 UI 상태로
-    // 동기화하는 패턴과 충돌하므로 마이그레이션 부채로 분리한다 (block이 아닌 warn).
-    // TODO: 훅 리팩터링 후 error로 승격할 것.
+    // React Compiler 계열 규칙(set-state-in-effect / refs / immutability)은 기본값(error) 그대로 쓴다.
+    // 예외가 필요한 곳은 줄 단위 disable + 사유 주석으로 남긴다 (useArenaAnimation의 페이즈 재생 효과).
     rules: {
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/refs": "warn",
-      "react-hooks/immutability": "warn",
+      // 스프라이트·초상화는 public/의 정적 픽셀아트 PNG이고 onError 폴백을 쓴다 —
+      // next/image의 리사이즈·최적화가 필요 없고 오히려 픽셀이 뭉개질 수 있다.
+      "@next/next/no-img-element": "off",
     },
   },
 ];

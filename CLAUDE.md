@@ -136,7 +136,9 @@ src/
 │
 ├── hooks/
 │   ├── useGameData.ts              # 카드/덱/캐릭터 병렬 로딩 훅
-│   ├── useFlowDriver.ts            # 페이즈 자동전환 (TURN_START/RESOLVE/TURN_END)
+│   ├── useFlowDriver.ts            # 페이즈 자동전환 (TURN_START/RESOLVE/TURN_END) — 싱글·온라인·튜토리얼 공용
+│   ├── useLocalAiOpponent.ts       # 로컬 규칙 AI의 4개 결정 지점 (싱글·튜토리얼 공용)
+│   ├── useClaudeOpponent.ts        # Claude 상대의 4개 결정 지점
 │   ├── useGameTransitions.ts       # 상태 전환 감지 단일 진실원 (detectTransitions + 핸들러 훅)
 │   ├── useTagAnimating.ts          # 태그 연출 재생 중 여부 (useGameTransitions 소비자)
 │   └── useTurnTimer.ts             # 턴 시간제약 (20s) — 만료 시 TURN/TIMEOUT 디스패치
@@ -179,18 +181,19 @@ UI(Hand)·AI(ai.ts)·집행(turn.ts)이 모두 같은 결과를 보도록 보장
 - `getEffectiveCost(state, player, card)`: statModifiers 보정 반영 실효 코스트
 
 **스탯 — `deriveCardStats(state, player, cardId): CardStats`**
-- base + statModifiers + `status.buffs` + 구 status 버프(delayAdvantage / attackBuff)를 합산
+- base + statModifiers + `status.buffs` + `status.delayAdvantage`(어드밴티지)를 합산
 - 공격력은 표시·전투가 **같은 함수 `deriveAttackPower`를 호출**한다 → 핸드 표시 == 실제 데미지
 - CardView는 자체 계산 없이 이 결과(`stats` prop)만 표시
 
 **공격 수단 — `groundAttack: 0` / `antiAirAttack: 0`은 "그 수단이 없다"는 뜻**
 - 지상 전용 카드가 `antiAirAttack: 0`으로 체공 상대를 못 때리는 것이 이 규칙이다
-- 스탯을 가리지 않는 `status.attackBuff`는 **없던 수단을 새로 열지 않는다** —
+- 스탯을 가리지 않는 `attack` 보정(StatTarget `"attack"` — 버프·statModifiers·`buff_attack` 효과)은
+  **없던 수단을 새로 열지 않는다** —
   열어 주면 지상 전용 카드가 버프받는 동안 대공 카드로 둔갑한다
 - 예외: **양쪽 다 0인 카드**는 "수치를 전부 밖에서 받는 공격 카드"로 보고 양쪽 수단을 가진 것으로 취급
 - 수단을 특정하고 싶으면 `buff` 효과나 statModifiers로 해당 스탯을 올린다 —
   그쪽은 어느 스탯인지 스스로 밝히므로 그 수단만 열린다
-- 검증: `cardStats.test.ts`의 "attackBuff와 공격 수단(0)의 관계"
+- 검증: `cardStats.test.ts`의 "공격력 버프(attack)와 공격 수단(0)의 관계"
 
 **규칙:** 카드 표시/판정 로직을 컴포넌트나 ai.ts에 새로 인라인하지 말 것.
 새 조건/스탯이 생기면 위 두 함수에만 추가하고, `playability.test.ts`/`cardStats.test.ts`의
@@ -217,6 +220,11 @@ Buff = { label?, stat, delta, duration, scope, characterId?, filter? }
 **계산 지점은 하나다 — `evaluateBuffs(state, player, card)`.**
 `getEffectiveCost` / `getEffectiveDelay` / `deriveCardStats` / `applyAttackStats` 넷 다 이 함수를 거친다.
 새 스탯을 버프 대상에 추가할 땐 `StatTarget` + `baseStatOf` + `buffText.STAT_LABELS`만 채우면 된다.
+
+**`buff_attack` 효과 = 축약형 버프** — 예전엔 별도 필드 `status.attackBuff`(적중 시 소모, 라운드 넘어 유지)였으나
+`status.buffs`로 이행했다. 이제 `{ stat: "attack", duration: uses 1, filter: { cardType: "attack" }, scope: player }`
+버프 하나를 쌓는다 → **공격 카드를 쓰면(빗나가도) 소모**, 태그해도 유지, 라운드 경계에서 소멸.
+카드 데이터의 `buff_attack` 효과 타입은 그대로 유지된다(기존 카드 호환).
 
 표시 문구(로그·HP 바 배지·어드민 미리보기)는 `engine/buffText.ts`가 단일 지점.
 검증은 `buffs.test.ts`(지속·스코프·필터·표시===실제 데미지·표기).
@@ -383,12 +391,17 @@ AI 대전에서 상대 결정 주체를 규칙 기반 `ai.ts` 대신 Claude API�
 **AI가 결정해야 하는 4개 지점** — 전부 "밖에서 결정 → 완성된 액션을 디스패치" 모양으로 통일되어 있다
 (리듀서는 순수 동기 함수라 그 안에서 네트워크 호출을 할 수 없기 때문):
 
-| 지점 | 로컬 규칙 (기존) | Claude 모드 |
+| 지점 | 로컬 규칙 (`useLocalAiOpponent`) | Claude 모드 (`useClaudeOpponent`) |
 |---|---|---|
-| SETUP 카드+태그 | 리듀서가 `selectCard`/`shouldTag` 직접 호출 (`AI/SETUP_AUTO`) | 훅이 결정을 받아와 `AI/SETUP_DECIDE { tag, play }`로 디스패치 |
-| WAITING_SELECTION | `page.tsx` 훅이 즉시 첫 N장 선택 | 같은 훅이 API 결과로 `SELECTION/CONFIRM`/`SKIP` |
-| ROUND_DRAFT | `GameScreen.tsx` 훅이 랜덤 3장 | 같은 자리, `disableAiDraft`로 로컬 훅을 끄고 Claude 훅이 대신 처리 |
-| WAITING_DISCARD(AI) | `page.tsx` 훅이 `selectDiscards`로 즉시 처리 | 같은 자리, API 결과로 처리 |
+| SETUP 카드+태그 | `AI/SETUP_AUTO` — 리듀서가 `selectCard`/`shouldTag`(튜토리얼은 스크립트) 호출 | 훅이 결정을 받아와 `AI/SETUP_DECIDE { tag, play }`로 디스패치 |
+| WAITING_SELECTION | 즉시 첫 N장 선택 | API 결과로 `SELECTION/CONFIRM`/`SKIP` |
+| ROUND_DRAFT | `selectDraftCards` | API 결과로 `SUBMIT_DRAFT` |
+| WAITING_DISCARD(AI) | `selectDiscards`로 즉시 처리 | API 결과로 처리 |
+
+**`useLocalAiOpponent`**(`hooks/useLocalAiOpponent.ts`)가 로컬 규칙 쪽 4개 지점을 한 곳에서 처리한다.
+싱글플레이(`app/game/page.tsx`)와 튜토리얼이 같은 훅을 쓴다 — 예전엔 SETUP·선택·버리기는
+`page.tsx`, 드래프트는 `GameScreen.tsx`(랜덤 3장), 튜토리얼은 전부 자체 복사본으로 흩어져 있었다.
+GameScreen은 이제 AI 결정을 하지 않는다(온라인은 상대가 사람이라 애초에 해당 없음).
 
 이 통일 작업 과정에서 AI의 초과 버리기도 리듀서 내부(`discardAIExcess`, 삭제됨)에서
 P1과 같은 `WAITING_DISCARD` 경로로 옮겨졌다 — `PendingDiscard.player`로 누구 차례인지 구분하고,
@@ -396,7 +409,7 @@ P1과 같은 `WAITING_DISCARD` 경로로 옮겨졌다 — `PendingDiscard.player
 동시에 초과해도 순차 처리한다.
 
 **`useClaudeOpponent`**(`hooks/useClaudeOpponent.ts`)가 위 4곳에서 `POST /api/ai/move`를 호출한다.
-로컬 규칙 효과들과 정확히 같은 트리거 조건 위에서 동작하며, 두 경로는 `isClaude`로 상호 배타적이다.
+`useLocalAiOpponent`와 정확히 같은 트리거 조건 위에서 동작하며, 두 훅은 `enabled`(`isClaude`)로 상호 배타적이다.
 
 **서버 라우트**(`app/api/ai/move/route.ts`):
 - `kind: "setup" | "selection" | "draft" | "discard"` + 그 시점의 `GameState`(AI가 항상 Claude 쪽)를 받는다.

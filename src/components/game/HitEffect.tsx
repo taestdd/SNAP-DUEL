@@ -49,7 +49,6 @@ export default function HitEffect({
 
   return (
     <div className={styles.wrap} style={style}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={FRAME_SRCS[frameIdx]}
         alt=""

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Action, GameState } from "@/game/engine/types";
 import CardPickList from "./CardPickList";
 import CardDetailModal from "./CardDetailModal";
@@ -14,7 +14,7 @@ export default function DraftModal({
 }: {
   state: GameState;
   dispatch: React.Dispatch<Action>;
-  /** 턴 시간제약 남은 초 (없으면 기존 코스메틱 카운트다운 사용) */
+  /** 턴 시간제약 남은 초 (시간제한 없음이면 null — 초를 표시하지 않는다) */
   remainingSec?: number | null;
 }) {
   const maxPick = Math.min(3, state.P1.deck.length);
@@ -22,12 +22,6 @@ export default function DraftModal({
   const aiSubmitted = state.draftSelections.AI !== null;
 
   const [detailCardId, setDetailCardId] = useState<string | null>(null);
-  const [countdown, setCountdown] = useState(10);
-  useEffect(() => {
-    if (aiSubmitted || countdown <= 0) return;
-    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [countdown, aiSubmitted]);
 
   function handleConfirm(cardIds: string[]) {
     dispatch({ type: "SUBMIT_DRAFT", player: "P1", cardIds });
@@ -61,12 +55,12 @@ export default function DraftModal({
             <div className={styles.waitingText}>
               {aiSubmitted ? "양쪽 모두 확정 완료!" : "AI 대기 중..."}
             </div>
-            {!aiSubmitted && <div className={styles.countdown}>{remainingSec ?? countdown}s</div>}
+            {!aiSubmitted && remainingSec !== null && <div className={styles.countdown}>{remainingSec}s</div>}
           </div>
         )}
 
         <div className={styles.aiStatus}>
-          AI: {aiSubmitted ? "✅ 확정" : `선택 중... (${remainingSec ?? countdown}s)`}
+          AI: {aiSubmitted ? "✅ 확정" : remainingSec !== null ? `선택 중... (${remainingSec}s)` : "선택 중..."}
         </div>
       </div>
 

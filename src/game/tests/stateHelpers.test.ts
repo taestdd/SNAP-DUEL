@@ -16,7 +16,6 @@ import {
   moveCooldownToTrash,
   areBothPlayersExhausted,
   didDirectAttackHit,
-  clearAttackBuff,
 } from "@/game/engine/stateHelpers";
 import { registerCards } from "@/game/engine/cards";
 import type { StatModifier } from "@/game/engine/types";
@@ -182,10 +181,6 @@ describe("기타 헬퍼", () => {
   it("areBothPlayersExhausted", () => {
     expect(areBothPlayersExhausted(makeState({ P1: { status: { exhausted: true } }, AI: { status: { exhausted: true } } }))).toBe(true);
     expect(areBothPlayersExhausted(makeState({ P1: { status: { exhausted: true } } }))).toBe(false);
-  });
-  it("clearAttackBuff: attackBuff 0으로", () => {
-    const s = clearAttackBuff(makeState({ P1: { status: { attackBuff: 5 } } }), "P1");
-    expect(s.P1.status.attackBuff).toBe(0);
   });
   it("didDirectAttackHit: 공격 스탯이 연결되면 true", () => {
     const s = { ...makeState(), attackConnected: true };

@@ -49,7 +49,6 @@ export function HostGameApp({
 }) {
   const [state, dispatch] = useReducer(gameReducer, undefined, () => createInitialState(config, guestConfig));
   const isTagAnimating = useTagAnimating(state);
-  const [waitingGuest, setWaitingGuest] = useState(false);
 
   // PLAYER/READY hostAction에 포함할 selected 카드 정보를 안정적으로 참조
   const selectedRef = useRef(state.selected);
@@ -123,16 +122,13 @@ export function HostGameApp({
     paused: isTagAnimating,
   });
 
-  // 게스트 액션 대기: AI 차례일 때 Firestore에서 guestAction 수신
+  // 게스트 액션 대기: AI 차례일 때 Firestore에서 guestAction 수신.
+  // "기다리는 중" 표시는 별도 state 없이 이 조건 자체다.
+  const isGuestTurn = isSetupTurnOf(state, "AI");
+  const waitingGuest = isGuestTurn && !isTagAnimating;
   useEffect(() => {
-    const isGuestTurn = isSetupTurnOf(state, "AI");
+    if (!waitingGuest) return;
 
-    if (!isGuestTurn || isTagAnimating) {
-      setWaitingGuest(false);
-      return;
-    }
-
-    setWaitingGuest(true);
     const unsubscribe = subscribeRoom(roomCode, (data: RoomData) => {
       if (!data.guestAction) { lastGuestActionKeyRef.current = ""; return; }
       const key = JSON.stringify(data.guestAction);
@@ -143,11 +139,9 @@ export function HostGameApp({
       dispatch(action);
     });
 
-    return () => {
-      unsubscribe();
-      setWaitingGuest(false);
-    };
-  }, [state.phase, state.initiative, isTagAnimating, roomCode]);
+    return () => unsubscribe();
+    // phase/initiative: 차례가 바뀔 때마다 구독을 새로 연다 (기존 동작 유지)
+  }, [waitingGuest, state.phase, state.initiative, roomCode, dispatch]);
 
   // 드래프트: AI(게스트) 선택을 Firestore에서 수신
   useEffect(() => {
@@ -207,7 +201,6 @@ export function HostGameApp({
       dispatch={wrappedDispatch}
       isAiThinking={waitingGuest}
       isTagAnimating={isTagAnimating}
-      disableAiDraft
       onExit={onExit}
       turnTimer={
         timedActor && remainingMs !== null
@@ -382,7 +375,6 @@ export function GuestGameApp({
       state={flippedState}
       dispatch={guestDispatch}
       isAiThinking={!isGuestTurn && (localState?.phase === "SETUP_INIT" || localState?.phase === "SETUP_OTHER")}
-      disableAiDraft
       onExit={onExit}
       turnTimer={
         timedActor && remainingMs !== null

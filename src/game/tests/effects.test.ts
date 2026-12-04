@@ -3,7 +3,7 @@ import { applyCardEffectsWithPause, canUseCard, applyTagSwitch } from "@/game/en
 import { registerCards } from "@/game/engine/cards";
 import { registerCharacter } from "@/game/engine/characters";
 import type { PlayerId } from "@/game/engine/types";
-import { makeState } from "./fixtures";
+import { makeState, atkBuff } from "./fixtures";
 
 /* ── 추가 합성 데이터 ─────────────────────────────────────────────── */
 registerCards({
@@ -17,6 +17,8 @@ registerCards({
   recall:     { id: "recall",     name: "Recall",     cardType: "skill",  cost: 0, delay: 1, advantage: 0, effects: [{ type: "move_cards", target: "self", fromZone: "trash", toZone: "hand", count: 1 }], text: "" },
   recall_pick:{ id: "recall_pick",name: "Recall Pick",cardType: "skill",  cost: 0, delay: 1, advantage: 0, effects: [{ type: "move_cards", target: "self", fromZone: "trash", toZone: "hand", count: 1, userSelects: true }], text: "" },
   study:      { id: "study",      name: "Study",      cardType: "skill",  cost: 0, delay: 1, advantage: 0, effects: [{ type: "draw_tagged", target: "self", tag: "마법", value: 1, zone: "deck" }], text: "" },
+  pump:       { id: "pump",       name: "Pump",       cardType: "skill",  cost: 0, delay: 1, advantage: 0, effects: [{ type: "buff_attack", target: "self", value: 3 }], text: "" },
+  charge:     { id: "charge",     name: "Charge",     cardType: "attack", cost: 0, delay: 2, groundAttack: 2, advantage: 0, effects: [{ type: "buff_attack", target: "self", value: 2 }], text: "" },
   scaling:    { id: "scaling",    name: "Scaling",    cardType: "attack", cost: 0, delay: 2, groundAttack: 2, advantage: 0, effects: [], text: "", statModifiers: [{ condition: { check: "hand_count", target: "self", op: "<", value: 99 }, stat: "ground_attack", delta: 3 }] },
 });
 
@@ -56,10 +58,10 @@ describe("applyCardEffectsWithPause — 공격", () => {
     const s = apply(makeState(), "P1", "jab");
     expect(s.AI.hp).toBe(25);
   });
-  it("attackBuff가 데미지에 더해진 뒤 소모된다", () => {
-    const s = apply(makeState({ P1: { status: { attackBuff: 3 } } }), "P1", "jab");
+  it("공격력 버프(attack)가 데미지에 더해진 뒤 소모된다", () => {
+    const s = apply(makeState({ P1: { status: { buffs: [atkBuff(3)] } } }), "P1", "jab");
     expect(s.AI.hp).toBe(22); // 5 + 3
-    expect(s.P1.status.attackBuff).toBe(0);
+    expect(s.P1.status.buffs).toEqual([]);
   });
   it("statModifiers가 공격력에 반영된다", () => {
     const s = apply(makeState(), "P1", "scaling");
@@ -79,11 +81,11 @@ describe("applyCardEffectsWithPause — 스킬/효과", () => {
     const s = apply(makeState(), "P1", "zap");
     expect(s.AI.hp).toBe(26); // 30 - 4
   });
-  it("damage 효과는 attackBuff를 더하지도, 소모하지도 않는다", () => {
+  it("damage 효과는 공격력 버프를 더하지도, 소모하지도 않는다", () => {
     // damage는 순수 체력 차감 — 버프는 공격(attack) 스탯 전용이다
-    const s = apply(makeState({ P1: { status: { attackBuff: 3 } } }), "P1", "zap");
+    const s = apply(makeState({ P1: { status: { buffs: [atkBuff(3)] } } }), "P1", "zap");
     expect(s.AI.hp).toBe(26); // 버프 미적용 (30 - 4)
-    expect(s.P1.status.attackBuff).toBe(3); // 버프 유지
+    expect(s.P1.status.buffs).toEqual([atkBuff(3)]); // 스킬 카드라 필터(attack)에 안 맞음 → 유지
   });
   it("damage 효과는 적중이 아니다 — 이니셔티브가 넘어가지 않는다", () => {
     const s = apply(makeState({ initiative: "AI" }), "P1", "zap");
@@ -134,5 +136,32 @@ describe("applyTagSwitch", () => {
       "P1",
     );
     expect(s.P1.characterHp["exit_heal"]).toBe(25); // 20 + 5 (heal) 후 벤치로
+  });
+});
+
+/* ── buff_attack — status.buffs로 이행 (구 status.attackBuff) ────────── */
+describe("buff_attack 효과", () => {
+  it("다음 공격 카드 1장용 attack 버프를 status.buffs에 쌓는다", () => {
+    const s = apply(makeState(), "P1", "pump");
+    expect(s.P1.status.buffs).toEqual([atkBuff(3)]);
+  });
+
+  it("빗나가도 공격 카드를 쓰면 소모된다", () => {
+    // jab은 지상 전용 → 체공 상대에게 헛스윙
+    const s = apply(makeState({ P1: { status: { buffs: [atkBuff(3)] } }, AI: { airborneStack: 1 } }), "P1", "jab");
+    expect(s.AI.hp).toBe(30);
+    expect(s.P1.status.buffs).toEqual([]);
+  });
+
+  it("공격 카드에 붙은 buff_attack은 이번 공격이 아니라 다음 공격에 적용된다", () => {
+    const s = apply(makeState(), "P1", "charge");
+    expect(s.AI.hp).toBe(28); // base 2만
+    expect(s.P1.status.buffs).toEqual([atkBuff(2)]);
+  });
+
+  it("여러 번 쌓으면 다음 공격 한 번에 전부 합산되고 전부 소모된다", () => {
+    const s = apply(makeState({ P1: { status: { buffs: [atkBuff(2), atkBuff(3)] } } }), "P1", "jab");
+    expect(s.AI.hp).toBe(20); // 5 + 2 + 3
+    expect(s.P1.status.buffs).toEqual([]);
   });
 });

@@ -13,7 +13,6 @@ function registerTutorialAssets(traineeMaxHp: number): void {
 
 function emptyStatus(): Status {
   return {
-    attackBuff: 0,
     delayAdvantage: 0,
     delayAdvantageNext: 0,
     exhausted: false,

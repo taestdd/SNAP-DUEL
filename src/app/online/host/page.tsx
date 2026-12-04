@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useEffectEvent, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import QRCode from "react-qr-code";
 import { createRoom, subscribeRoom, saveHostConfig, startGame } from "@/lib/roomService";
@@ -21,13 +21,13 @@ function HostPageInner() {
   const [roomCode, setRoomCode] = useState<string>("");
   const [error, setError] = useState("");
 
+  const hasPlayer = player !== null;
   useEffect(() => {
-    if (!player) router.replace("/");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!hasPlayer) router.replace("/");
+  }, [hasPlayer, router]);
 
   useEffect(() => {
-    if (!player) return;
+    if (!hasPlayer) return;
     let cancelled = false;
     createRoom()
       .then((code) => {
@@ -40,19 +40,7 @@ function HostPageInner() {
         setError(e.message ?? "방 생성 실패");
       });
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!roomCode || stage !== "waiting" || !player) return;
-    const unsubscribe = subscribeRoom(roomCode, (data: RoomData) => {
-      if (data.status !== "ready") return;
-      unsubscribe();
-      handleGuestConnected(player);
-    });
-    return () => unsubscribe();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomCode, stage]);
+  }, [hasPlayer]);
 
   async function handleGuestConnected(config: SetupConfig) {
     setStage("waitingGuest");
@@ -78,6 +66,17 @@ function HostPageInner() {
       }
     });
   }
+
+  const onGuestReady = useEffectEvent(() => { if (player) handleGuestConnected(player); });
+  useEffect(() => {
+    if (!roomCode || stage !== "waiting" || !hasPlayer) return;
+    const unsubscribe = subscribeRoom(roomCode, (data: RoomData) => {
+      if (data.status !== "ready") return;
+      unsubscribe();
+      onGuestReady();
+    });
+    return () => unsubscribe();
+  }, [roomCode, stage, hasPlayer]);
 
   const joinUrl = typeof window !== "undefined"
     ? `${window.location.origin}/online/join?code=${roomCode}`

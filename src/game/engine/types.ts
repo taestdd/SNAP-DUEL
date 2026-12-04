@@ -72,14 +72,6 @@ export type FighterPose =
 export type HitPose = "hit_weak" | "hit_strong" | "hit_aerial";
 
 /**
- * 파이터 뷰 상태 (렌더링용)
- */
-export interface FighterViewState {
-  pose: FighterPose;
-  flip: boolean;
-}
-
-/**
  * 전투 애니메이션 이벤트 (이벤트 큐 파이프라인용)
  *
  * type:
@@ -315,8 +307,12 @@ export type ConditionCheck =
 
 export type CompareOp = "<" | ">" | "=";
 
-/** StatModifier가 보정할 카드 스탯 */
-export type StatTarget = "cost" | "delay" | "ground_attack" | "anti_air_attack" | "advantage";
+/**
+ * StatModifier·버프가 보정할 카드 스탯.
+ * `attack`은 수단을 가리지 않는 공격력 — 카드가 가진 공격 수단(지상/대공)에만 더해지고
+ * 없던 수단을 열지 않는다 (예외: 양쪽 다 0인 공격 카드). 규칙은 deriveAttackPower 참고.
+ */
+export type StatTarget = "cost" | "delay" | "ground_attack" | "anti_air_attack" | "advantage" | "attack";
 
 /** 게임 상태에서 읽어올 수치의 출처 (누구의 무엇을 볼 것인가) */
 export type StatSource = {
@@ -465,7 +461,7 @@ export type SelectedCard = {
 
 /**
  * 카드의 실효 스탯 (표시·미리보기용 단일 진실원).
- * base 스탯에 statModifiers(조건부 보정)와 status 버프(delayAdvantage/attackBuff)를 모두 합산한다.
+ * base 스탯에 statModifiers(조건부 보정)·status.buffs·delayAdvantage를 모두 합산한다.
  * 전투 해결(effects.ts)과 동일한 계산식을 사용해 핸드 표시와 실제 결과가 일치한다.
  */
 export type CardStats = {
@@ -473,9 +469,9 @@ export type CardStats = {
   cost: number;
   /** 실효 속도 (base - delayAdvantage + mods.delay, 낮을수록 빠름) */
   delay: number;
-  /** 실효 지상 공격력 (base + mods + attackBuff) */
+  /** 실효 지상 공격력 (deriveAttackPower) */
   groundAttack: number;
-  /** 실효 대공 공격력 (base + mods + attackBuff) */
+  /** 실효 대공 공격력 (deriveAttackPower) */
   antiAirAttack: number;
   /** 실효 advantage (base + mods.advantage) */
   advantage: number;
@@ -571,8 +567,6 @@ export type Poison = {
 };
 
 export type Status = {
-  attackBuff: number;
-
   delayAdvantage: number;
   delayAdvantageNext: number;
 
@@ -580,7 +574,7 @@ export type Status = {
 
   /**
    * 걸려 있는 버프/디버프 목록. 같은 스탯에 여러 개가 걸리면 전부 합산된다.
-   * (기존 attackBuff·delayAdvantage와는 당분간 병존한다)
+   * (delayAdvantage는 어드밴티지 규칙 자체라 별도 필드로 둔다)
    */
   buffs: Buff[];
 

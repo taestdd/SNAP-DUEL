@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./page.module.css";
 import type { CardSchemaType } from "@/game/engine/cardSchema";
@@ -8,6 +9,7 @@ import type { DeckSchemaType } from "@/game/engine/deckSchema";
 import type { CharacterDefSchemaType } from "@/game/engine/characterSchema";
 import { CardTagSchema } from "@/game/engine/cardSchema";
 import BulkImportModal from "@/components/admin/BulkImportModal";
+import { readAdminResponse } from "@/lib/adminApi";
 import type { ImportKind } from "@/components/admin/BulkImportModal";
 
 type Tab = "cards" | "decks" | "characters";
@@ -24,30 +26,45 @@ function loadFilter(): Record<string, string> {
 
 const TABS: Tab[] = ["cards", "decks", "characters"];
 
+const LIST_URL: Record<Tab, string> = {
+  cards: "/api/admin/cards",
+  decks: "/api/admin/decks",
+  characters: "/api/admin/characters",
+};
+
 function isTab(v: string | null): v is Tab {
   return v !== null && (TABS as string[]).includes(v);
 }
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<Tab>("cards");
+  return (
+    <Suspense>
+      <AdminPageInner />
+    </Suspense>
+  );
+}
 
-  // ?tab= 복원 — 마운트 후에 읽어야 SSR 결과와 어긋나지 않는다.
-  // (편집기가 저장 후 ?tab=characters 로 돌려보내도 종전에는 항상 카드 탭이 열렸다)
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (isTab(t)) setTab(t);
-  }, []);
+function AdminPageInner() {
+  // 탭은 URL(?tab=)이 단일 진실원 — 편집기가 저장 후 ?tab=characters로 돌려보내면 그 탭이 열린다
+  const tabParam = useSearchParams().get("tab");
+  const tab: Tab = isTab(tabParam) ? tabParam : "cards";
 
-  /** 탭 전환 시 URL도 맞춘다 — 새로고침·뒤로가기·편집 후 복귀가 같은 탭을 연다 */
+  /** 탭 전환 = URL 교체. Next가 history.replaceState를 useSearchParams에 반영한다 */
   function changeTab(next: Tab) {
-    setTab(next);
     setShowBulkImport(false);
     window.history.replaceState(null, "", next === "cards" ? "/admin" : `/admin?tab=${next}`);
   }
   const [cards, setCards] = useState<Record<string, CardSchemaType>>({});
   const [decks, setDecks] = useState<Record<string, DeckSchemaType>>({});
   const [characters, setCharacters] = useState<Record<string, CharacterDefSchemaType>>({});
-  const [loading, setLoading] = useState(true);
+  /** 마지막으로 데이터를 받아 온 탭 — 지금 탭과 다르면 로딩 중 */
+  const [loadedTab, setLoadedTab] = useState<Tab | null>(null);
+  const loading = loadedTab !== tab;
+  /** 목록을 못 읽어 왔을 때의 메시지 (그 탭에 한해) */
+  const [loadError, setLoadError] = useState<{ tab: Tab; message: string } | null>(null);
+  const error = loadError?.tab === tab ? loadError.message : null;
+  /** 다시 시도 / 일괄 등록 후 목록 재조회 트리거 */
+  const [reloadKey, setReloadKey] = useState(0);
   const [showBulkImport, setShowBulkImport] = useState(false);
 
   // 카드 필터/정렬 상태 — sessionStorage로 복원
@@ -64,20 +81,20 @@ export default function AdminPage() {
   }, [search, filterType, filterTag, filterCondition, filterAltCost, sortField, sortDir]);
 
   useEffect(() => {
-    setLoading(true);
-    const url =
-      tab === "cards" ? "/api/admin/cards"
-      : tab === "decks" ? "/api/admin/decks"
-      : "/api/admin/characters";
-    fetch(url)
-      .then((r) => r.json())
+    let cancelled = false; // 탭을 빠르게 바꾸면 늦게 도착한 이전 탭 응답을 버린다
+    fetch(LIST_URL[tab])
+      .then(readAdminResponse)
       .then((data) => {
-        if (tab === "cards") setCards(data);
-        else if (tab === "decks") setDecks(data);
-        else setCharacters(data);
+        if (cancelled) return;
+        if (tab === "cards") setCards(data as Record<string, CardSchemaType>);
+        else if (tab === "decks") setDecks(data as Record<string, DeckSchemaType>);
+        else setCharacters(data as Record<string, CharacterDefSchemaType>);
+        setLoadError(null);
       })
-      .finally(() => setLoading(false));
-  }, [tab]);
+      .catch((e: Error) => { if (!cancelled) setLoadError({ tab, message: e.message }); })
+      .finally(() => { if (!cancelled) setLoadedTab(tab); });
+    return () => { cancelled = true; };
+  }, [tab, reloadKey]);
 
   const filteredCards = useMemo(() => {
     let list = Object.values(cards);
@@ -117,21 +134,32 @@ export default function AdminPage() {
     setSortDir((d) => d === "asc" ? "desc" : "asc");
   }
 
+  /** 삭제 요청 — 실패하면 알리고 false (목록에서 지우지 않는다) */
+  async function deleteOrAlert(url: string): Promise<boolean> {
+    try {
+      await readAdminResponse(await fetch(url, { method: "DELETE" }));
+      return true;
+    } catch (e) {
+      alert(`삭제 실패: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
   async function handleDeleteCard(id: string) {
     if (!confirm(`"${id}" 카드를 삭제하시겠습니까?`)) return;
-    await fetch(`/api/admin/cards/${id}`, { method: "DELETE" });
+    if (!(await deleteOrAlert(`/api/admin/cards/${id}`))) return;
     setCards((prev) => { const next = { ...prev }; delete next[id]; return next; });
   }
 
   async function handleDeleteDeck(id: string) {
     if (!confirm(`"${id}" 덱을 삭제하시겠습니까?`)) return;
-    await fetch(`/api/admin/decks/${id}`, { method: "DELETE" });
+    if (!(await deleteOrAlert(`/api/admin/decks/${id}`))) return;
     setDecks((prev) => { const next = { ...prev }; delete next[id]; return next; });
   }
 
   async function handleDeleteCharacter(id: string) {
     if (!confirm(`"${id}" 캐릭터를 삭제하시겠습니까?`)) return;
-    await fetch(`/api/admin/characters/${id}`, { method: "DELETE" });
+    if (!(await deleteOrAlert(`/api/admin/characters/${id}`))) return;
     setCharacters((prev) => { const next = { ...prev }; delete next[id]; return next; });
   }
 
@@ -187,18 +215,22 @@ export default function AdminPage() {
           onSuccess={() => {
             setShowBulkImport(false);
             // 등록 직후 목록을 다시 읽어 방금 넣은 항목이 바로 보이게 한다
-            const url = tab === "cards" ? "/api/admin/cards" : "/api/admin/characters";
-            fetch(url)
-              .then((r) => r.json())
-              .then((data) => (tab === "cards" ? setCards(data) : setCharacters(data)));
+            setReloadKey((k) => k + 1);
           }}
         />
       )}
 
       {loading && <div className={styles.empty}>로딩 중...</div>}
 
+      {!loading && error && (
+        <div className={styles.loadError}>
+          <p>목록을 불러오지 못했습니다 — {error}</p>
+          <button className={styles.newBtn} onClick={() => setReloadKey((k) => k + 1)}>다시 시도</button>
+        </div>
+      )}
+
       {/* 카드 목록 */}
-      {!loading && tab === "cards" && (
+      {!loading && !error && tab === "cards" && (
         <>
           {/* 필터 & 정렬 바 */}
           <div className={styles.filterBar}>
@@ -292,7 +324,7 @@ export default function AdminPage() {
       )}
 
       {/* 덱 목록 */}
-      {!loading && tab === "decks" && (
+      {!loading && !error && tab === "decks" && (
         <>
           {Object.keys(decks).length === 0 && (
             <div className={styles.empty}>덱이 없습니다.</div>
@@ -332,7 +364,7 @@ export default function AdminPage() {
       )}
 
       {/* 캐릭터 목록 */}
-      {!loading && tab === "characters" && (
+      {!loading && !error && tab === "characters" && (
         <>
           {Object.keys(characters).length === 0 && (
             <div className={styles.empty}>캐릭터가 없습니다.</div>

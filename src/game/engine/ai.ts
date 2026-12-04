@@ -32,7 +32,7 @@ export function dealsDamage(state: GameState, player: PlayerId, card: Card): boo
 function effectiveDamage(state: GameState, player: PlayerId, card: Card, oppAirborneStack: number): number {
   let total = 0;
 
-  // 실효 공격 스탯(statModifiers·attackBuff 반영)이 실제 데미지 모델 — 엔진(effects.ts)과 일치.
+  // 실효 공격 스탯(statModifiers·buffs 반영)이 실제 데미지 모델 — 엔진(effects.ts)과 일치.
   // ground는 상대가 지상일 때만, anti-air는 상대가 공중일 때만 적중.
   const stats = deriveCardStats(state, player, card.id);
   if (oppAirborneStack === 0) total += stats.groundAttack;
@@ -80,7 +80,7 @@ function scoreCard(state: GameState, cardId: string, player: PlayerId): number {
   // 속도: 낮을수록 먼저 행동 → 카운터 위험 감소
   // 상대 손패가 적을수록 카운터 위험이 낮아지므로 느린 카드의 페널티를 줄임
   const delayAdvantage = me.status.delayAdvantage ?? 0;
-  const effDelay = Math.max(0, card.delay - delayAdvantage);
+  const effDelay = deriveCardStats(state, player, card.id).delay;
   score -= effDelay * 1.5 * counterRiskFactor(state, player);
 
   // 콤보 없이(delayAdvantage=0) 느린 카드(base delay>=4) 선택 억제
@@ -157,17 +157,17 @@ export function shouldTag(state: GameState, player: PlayerId): boolean {
 }
 
 /**
- * 상대가 이번 턴에 낼 공격 카드의 유효 속도(delayAdvantage 적용)를 반환한다.
+ * 상대가 이번 턴에 낼 공격 카드의 실효 딜레이를 반환한다.
  * 상대에게 위협이 없으면 Infinity를 반환한다.
  *
  * - SETUP_OTHER(내가 나중에 선택): 상대 queue를 확인한다.
- *   · queue에 공격 카드 있음 → 이미 확정된 위협 → 그 속도 반환
+ *   · queue에 공격 카드 있음 → 이미 확정된 위협 → 그 카드의 실효 딜레이(deriveCardStats) 반환
  *   · queue가 비어있음 → 상대가 패스했다는 뜻 → 위협 없음(Infinity)
- * - SETUP_INIT(내가 먼저 선택): 상대 아직 미결정 → hand 기준 최속 추정
+ * - SETUP_INIT(내가 먼저 선택): 상대 아직 미결정 → 게임 내 최속 공격 카드 기준 추정.
+ *   어떤 카드일지 모르므로 카드별 보정(statModifiers·buffs)은 반영할 수 없고 어드밴티지만 뺀다.
  */
 export function oppFastestAttackDelay(state: GameState, player: PlayerId): number {
   const opp = state[opponentOf(player)];
-  const oppBonus = opp.status.delayAdvantage ?? 0;
 
   // 상대가 이미 카드를 큐에 올린 경우(SETUP_OTHER) → queue가 실제 위협
   if (opp.queue.length > 0) {
@@ -176,7 +176,7 @@ export function oppFastestAttackDelay(state: GameState, player: PlayerId): numbe
       const card = getCard(cardId);
       if (!card) continue;
       if (!dealsDamage(state, opponentOf(player), card)) continue;
-      fastest = Math.min(fastest, Math.max(0, card.delay - oppBonus));
+      fastest = Math.min(fastest, deriveCardStats(state, opponentOf(player), cardId).delay);
     }
     return fastest;
   }
@@ -188,7 +188,7 @@ export function oppFastestAttackDelay(state: GameState, player: PlayerId): numbe
   if (opp.ready) return Infinity;
   if (opp.hand.length === 0 || opp.status.exhausted) return Infinity;
 
-  return Math.max(0, getMinAttackDelay() - oppBonus);
+  return Math.max(0, getMinAttackDelay() - (opp.status.delayAdvantage ?? 0));
 }
 
 /**
@@ -207,7 +207,6 @@ export function selectCard(
   state: GameState,
   player: PlayerId
 ): { id: string; idx: number } | null {
-  const me = state[player];
 
   // 사용 가능 카드 판정은 엔진의 단일 진실원(getPlayableCards)에 위임.
   // 코스트 보정(statModifiers)이 반영된 실효 코스트로 필터링된다.
@@ -219,11 +218,11 @@ export function selectCard(
 
   const best = candidates[0];
   const bestCard = getCard(best.id)!;
-  const myEffDelay = Math.max(0, bestCard.delay - (me.status.delayAdvantage ?? 0));
+  const myEffDelay = deriveCardStats(state, player, best.id).delay;
   const isAttack = dealsDamage(state, player, bestCard);
 
   // 패스 판단: 공격 카드인데 주도권 없고 상대 최속 공격보다 느리거나 같으면 카운터 확정
-  if (isAttack && state.initiative !== player && myEffDelay > oppFastestAttackDelay(state, player)) {
+  if (isAttack && state.initiative !== player && myEffDelay >= oppFastestAttackDelay(state, player)) {
     // 공격 대신 아이템 카드(카운터 불가)가 있으면 그것을 사용
     const safeCard = candidates.find(({ id }) => {
       const c = getCard(id);

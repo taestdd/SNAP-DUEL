@@ -13,6 +13,7 @@ export const STAT_LABELS: Record<StatTarget, string> = {
   ground_attack: "ATK",
   anti_air_attack: "AA",
   advantage: "ADV",
+  attack: "ATK·AA",
 };
 
 export function signed(n: number): string {

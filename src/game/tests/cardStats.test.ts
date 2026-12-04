@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { deriveCardStats, applyCardEffectsWithPause } from "@/game/engine/effects";
 import { registerCards } from "@/game/engine/cards";
 import type { PlayerId } from "@/game/engine/types";
-import { makeState } from "./fixtures";
+import { makeState, atkBuff } from "./fixtures";
 
 /* ── 합성 데이터 ──────────────────────────────────────────────────────── */
 registerCards({
@@ -35,12 +35,12 @@ describe("deriveCardStats", () => {
     expect(s).toMatchObject({ cost: 0, delay: 2, groundAttack: 5, antiAirAttack: 0, advantage: 0 });
   });
 
-  it("attackBuff가 지상·대공 공격력에 합산된다 (표시 누락 버그 수정)", () => {
-    // jab(ga5) + attackBuff 3 → 8
-    const jab = deriveCardStats(makeState({ P1: { status: { attackBuff: 3 } } }), "P1", "jab");
+  it("공격력 버프(attack)가 지상·대공 공격력에 합산된다 (표시 누락 버그 수정)", () => {
+    // jab(ga5) + 공격력 버프(attack) 3 → 8
+    const jab = deriveCardStats(makeState({ P1: { status: { buffs: [atkBuff(3)] } } }), "P1", "jab");
     expect(jab.groundAttack).toBe(8);
-    // uppercut(aa6) + attackBuff 3 → 9
-    const upper = deriveCardStats(makeState({ P1: { status: { attackBuff: 3 } } }), "P1", "uppercut");
+    // uppercut(aa6) + 공격력 버프(attack) 3 → 9
+    const upper = deriveCardStats(makeState({ P1: { status: { buffs: [atkBuff(3)] } } }), "P1", "uppercut");
     expect(upper.antiAirAttack).toBe(9);
   });
 
@@ -56,9 +56,9 @@ describe("deriveCardStats", () => {
     expect(s.groundAttack).toBe(5);
   });
 
-  it("statModifiers + attackBuff가 함께 합산된다", () => {
-    // cs_buff_ga: base 2 + mod 3 + attackBuff 4 → 9
-    const s = deriveCardStats(makeState({ P1: { status: { attackBuff: 4 } } }), "P1", "cs_buff_ga");
+  it("statModifiers + 공격력 버프(attack)가 함께 합산된다", () => {
+    // cs_buff_ga: base 2 + mod 3 + 공격력 버프(attack) 4 → 9
+    const s = deriveCardStats(makeState({ P1: { status: { buffs: [atkBuff(4)] } } }), "P1", "cs_buff_ga");
     expect(s.groundAttack).toBe(9);
   });
 
@@ -75,8 +75,8 @@ describe("deriveCardStats", () => {
 
 /* ── 표시===전투 정합성 ───────────────────────────────────────────────── */
 describe("정합성: deriveCardStats 공격력 === 실제 적중 데미지", () => {
-  it("attackBuff 적용 시 표시 공격력과 실제 데미지가 일치한다", () => {
-    const state = makeState({ P1: { status: { attackBuff: 3 } } });
+  it("공격력 버프(attack) 적용 시 표시 공격력과 실제 데미지가 일치한다", () => {
+    const state = makeState({ P1: { status: { buffs: [atkBuff(3)] } } });
     const shown = deriveCardStats(state, "P1", "jab").groundAttack; // 8
     const after = apply(state, "P1", "jab");
     expect(30 - after.AI.hp).toBe(shown); // 실제 데미지 == 표시값
@@ -91,37 +91,37 @@ describe("정합성: deriveCardStats 공격력 === 실제 적중 데미지", () 
 });
 
 /* ── 0 = "그 공격 수단 없음" 규칙 ────────────────────────────────────────
- * attackBuff는 스탯을 가리지 않으므로 없던 수단을 새로 열지 않는다.
+ * 공격력 버프(attack)는 스탯을 가리지 않으므로 없던 수단을 새로 열지 않는다.
  * 양쪽 다 0인 카드만 예외로 "수치를 밖에서 받는 카드"로 보고 양쪽에 적용한다.
  */
-describe("attackBuff와 공격 수단(0)의 관계", () => {
-  it("0/0 공격 카드는 attackBuff로 지상·대공 양쪽 다 때린다", () => {
-    const state = makeState({ P1: { status: { attackBuff: 1 } } });
+describe("공격력 버프(attack)와 공격 수단(0)의 관계", () => {
+  it("0/0 공격 카드는 공격력 버프(attack)로 지상·대공 양쪽 다 때린다", () => {
+    const state = makeState({ P1: { status: { buffs: [atkBuff(1)] } } });
     const shown = deriveCardStats(state, "P1", "cs_zero");
     expect(shown).toMatchObject({ groundAttack: 1, antiAirAttack: 1 });
 
     // 지상 상대
     expect(30 - apply(state, "P1", "cs_zero").AI.hp).toBe(1);
     // 체공 상대
-    const air = makeState({ P1: { status: { attackBuff: 1 } }, AI: { airborneStack: 1 } });
+    const air = makeState({ P1: { status: { buffs: [atkBuff(1)] } }, AI: { airborneStack: 1 } });
     expect(30 - apply(air, "P1", "cs_zero").AI.hp).toBe(1);
   });
 
-  it("attackBuff가 없으면 0/0 카드는 그대로 아무것도 못 한다", () => {
+  it("공격력 버프(attack)가 없으면 0/0 카드는 그대로 아무것도 못 한다", () => {
     const state = makeState();
     expect(deriveCardStats(state, "P1", "cs_zero").groundAttack).toBe(0);
     expect(apply(state, "P1", "cs_zero").AI.hp).toBe(30);
   });
 
-  it("지상 전용 카드는 attackBuff를 받아도 체공 상대를 때리지 못한다", () => {
-    const state = makeState({ P1: { status: { attackBuff: 3 } }, AI: { airborneStack: 1 } });
+  it("지상 전용 카드는 공격력 버프(attack)를 받아도 체공 상대를 때리지 못한다", () => {
+    const state = makeState({ P1: { status: { buffs: [atkBuff(3)] } }, AI: { airborneStack: 1 } });
     // 대공은 열리지 않는다 — 표시도 0
     expect(deriveCardStats(state, "P1", "cs_ground_only").antiAirAttack).toBe(0);
     expect(apply(state, "P1", "cs_ground_only").AI.hp).toBe(30);
   });
 
-  it("지상 전용 카드의 지상 공격력은 attackBuff만큼 오른다", () => {
-    const state = makeState({ P1: { status: { attackBuff: 3 } } });
+  it("지상 전용 카드의 지상 공격력은 공격력 버프(attack)만큼 오른다", () => {
+    const state = makeState({ P1: { status: { buffs: [atkBuff(3)] } } });
     const shown = deriveCardStats(state, "P1", "cs_ground_only").groundAttack;
     expect(shown).toBe(8);
     expect(30 - apply(state, "P1", "cs_ground_only").AI.hp).toBe(shown);
@@ -137,8 +137,8 @@ describe("attackBuff와 공격 수단(0)의 관계", () => {
     expect(apply(air, "P1", "cs_zero").AI.hp).toBe(30);
   });
 
-  it("스킬 카드는 attackBuff가 있어도 공격력이 0으로 표시된다", () => {
-    const state = makeState({ P1: { status: { attackBuff: 5 } } });
+  it("스킬 카드는 공격력 버프(attack)가 있어도 공격력이 0으로 표시된다", () => {
+    const state = makeState({ P1: { status: { buffs: [atkBuff(5)] } } });
     expect(deriveCardStats(state, "P1", "cs_open_ground")).toMatchObject({ groundAttack: 0, antiAirAttack: 0 });
   });
 });

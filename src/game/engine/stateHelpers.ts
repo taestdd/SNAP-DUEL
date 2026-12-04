@@ -159,6 +159,7 @@ function baseStatOf(card: Card, stat: StatTarget): number {
     case "ground_attack":   return card.groundAttack ?? 0;
     case "anti_air_attack": return card.antiAirAttack ?? 0;
     case "advantage":       return card.advantage ?? 0;
+    case "attack":          return Math.max(card.groundAttack ?? 0, card.antiAirAttack ?? 0);
     default:                return 0;
   }
 }
@@ -478,10 +479,6 @@ export function moveCardsBetweenZones(
   if (toZone === "deck") s = syncExhausted(s, toPlayer);
 
   return s;
-}
-
-export function clearAttackBuff(state: GameState, player: PlayerId): GameState {
-  return updateStatus(state, player, { attackBuff: 0 });
 }
 
 /* ── 라운드/턴 전환 헬퍼 ─────────────────────────── */

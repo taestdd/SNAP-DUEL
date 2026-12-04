@@ -10,6 +10,7 @@ import type { CharacterDefSchemaType } from "@/game/engine/characterSchema";
 import { affinityAllows } from "@/game/engine/rules";
 import type { CardType } from "@/game/engine/types";
 import { parseDeckBulkInput, formatDeckBulkInput } from "./deckBulkInput";
+import { readAdminResponse } from "@/lib/adminApi";
 
 const MIN_CARDS = 20;
 
@@ -54,12 +55,19 @@ export default function DeckEditor({ initial, mode }: Props) {
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
+    // 두 요청이 다 실패할 수 있으니 메시지를 덮어쓰지 않고 이어 붙인다
+    const loadFailed = (what: string) => (e: Error) => {
+      const msg = `${what} 목록을 불러오지 못했습니다 — ${e.message}`;
+      setError((prev) => (prev ? `${prev} / ${msg}` : msg));
+    };
     fetch("/api/admin/cards")
-      .then((r) => r.json())
-      .then((data: Record<string, CardSchemaType>) => setAllCards(Object.values(data)));
+      .then(readAdminResponse)
+      .then((data) => setAllCards(Object.values(data as Record<string, CardSchemaType>)))
+      .catch(loadFailed("카드"));
     fetch("/api/admin/characters")
-      .then((r) => r.json())
-      .then((data: Record<string, CharacterDefSchemaType>) => setAvailableChars(Object.values(data)));
+      .then(readAdminResponse)
+      .then((data) => setAvailableChars(Object.values(data as Record<string, CharacterDefSchemaType>)))
+      .catch(loadFailed("캐릭터"));
   }, []);
 
   const totalCards = Object.values(deckCounts).reduce((s, c) => s + c, 0);

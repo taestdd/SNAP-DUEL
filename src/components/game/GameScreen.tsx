@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Action, GameState } from "@/game/engine/types";
 import { getBenchChar, isSetupTurnOf } from "@/game/engine/stateHelpers";
 import { getCard } from "@/game/engine/cards";
-import { shuffle } from "@/game/engine/rng";
 import type { ClaudeDecisionEntry } from "@/hooks/useClaudeOpponent";
 import { useArenaAnimation } from "@/game/animation/useArenaAnimation";
 import { useGameTransitions } from "@/hooks/useGameTransitions";
@@ -32,7 +31,6 @@ export default function GameScreen({
   dispatch,
   isAiThinking,
   isTagAnimating = false,
-  disableAiDraft = false,
   onExit,
   onRetry,
   topInset = 0,
@@ -43,7 +41,6 @@ export default function GameScreen({
   dispatch: React.Dispatch<Action>;
   isAiThinking: boolean;
   isTagAnimating?: boolean;
-  disableAiDraft?: boolean;
   onExit?: () => void;
   /** 제공되면 햄버거 메뉴에 "다시하기" 항목이 노출됨 (튜토리얼 등) */
   onRetry?: () => void;
@@ -115,21 +112,6 @@ export default function GameScreen({
   const isP1Initiative = effectiveCombo.holder === "P1";
   const isAIInitiative = effectiveCombo.holder === "AI";
 
-  // ROUND_DRAFT: AI 자동 드래프트 (10초 후) — 온라인 모드에서는 비활성화
-  useEffect(() => {
-    if (disableAiDraft) return;
-    if (state.phase !== "ROUND_DRAFT") return;
-    if (state.draftSelections.AI !== null) return;
-
-    const t = setTimeout(() => {
-      const cardIds = shuffle([...state.AI.deck]).slice(0, 3);
-      dispatch({ type: "SUBMIT_DRAFT", player: "AI", cardIds });
-    }, 10000);
-
-    return () => clearTimeout(t);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [disableAiDraft, state.phase, state.draftSelections.AI]);
-
   const [logOpen, setLogOpen] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -142,13 +124,15 @@ export default function GameScreen({
   const deckBtnRef = useRef<HTMLButtonElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 
-  // 외부 원인(상대 항복, 게임 종료 등)으로 GAME_OVER가 되면 열린 메뉴/다이얼로그를 닫음
-  useEffect(() => {
+  // 외부 원인(상대 항복, 게임 종료 등)으로 GAME_OVER가 되면 열린 메뉴/다이얼로그를 닫는다 — 렌더 중 조정
+  const [wasGameOver, setWasGameOver] = useState(isGameOver);
+  if (isGameOver !== wasGameOver) {
+    setWasGameOver(isGameOver);
     if (isGameOver) {
       setMenuOpen(false);
       setConfirmSurrender(false);
     }
-  }, [isGameOver]);
+  }
 
   useEffect(() => {
     if (!logOpen && !deckOpen && !menuOpen) return;
@@ -384,7 +368,7 @@ export default function GameScreen({
         <div className={styles.arenaBlock}>
           {/* HUD: 전투 배경 위에 겹쳐 놓는다 (나 · 라운드 · AI 한 줄) */}
           <div className={styles.hud}>
-            <FightingHPBar combatant={state.P1} side="left" label="YOU" overrideCharacterHp={p1DisplayCharHp} combo={effectiveCombo.count} isInitiative={isP1Initiative} />
+            <FightingHPBar combatant={state.P1} side="left" label="YOU" overrideCharacterHp={p1DisplayCharHp} isInitiative={isP1Initiative} />
             <div className={styles.hudCenter}>
               <button
                 ref={menuBtnRef}
@@ -411,7 +395,7 @@ export default function GameScreen({
                 </span>
               )}
             </div>
-            <FightingHPBar combatant={state.AI} side="right" label="AI" isThinking={isAiThinking} overrideCharacterHp={aiDisplayCharHp} combo={effectiveCombo.count} isInitiative={isAIInitiative} />
+            <FightingHPBar combatant={state.AI} side="right" label="AI" isThinking={isAiThinking} overrideCharacterHp={aiDisplayCharHp} isInitiative={isAIInitiative} />
           </div>
 
           {/* 아레나 */}
@@ -461,6 +445,7 @@ export default function GameScreen({
           <div className={styles.queuePanel}>
             <QueuePreview
               title="P1 Queue"
+              state={state}
               me={state.P1}
               phase={state.phase}
               recentlyCounteredPlayer={effectiveCounteredPlayer}
@@ -471,6 +456,7 @@ export default function GameScreen({
           <div className={styles.queuePanel}>
             <QueuePreview
               title="AI Queue"
+              state={state}
               me={state.AI}
               phase={state.phase}
               recentlyCounteredPlayer={effectiveCounteredPlayer}

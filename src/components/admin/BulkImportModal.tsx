@@ -83,10 +83,12 @@ export default function BulkImportModal({
   const [results, setResults] = useState<ImportResult[]>([]);
   const [progress, setProgress] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setFileName(file.name);
     const reader = new FileReader();
     reader.onload = (ev) => {
       const text = (ev.target?.result as string) ?? "";
@@ -227,9 +229,7 @@ export default function BulkImportModal({
               <button className={styles.fileBtn} onClick={() => fileRef.current?.click()}>
                 {config.supportsCsv ? "파일 선택 (JSON / CSV)" : "파일 선택 (JSON)"}
               </button>
-              {fileRef.current?.files?.[0] && (
-                <span className={styles.fileName}>{fileRef.current.files[0].name}</span>
-              )}
+              {fileName && <span className={styles.fileName}>{fileName}</span>}
             </div>
             <textarea
               className={styles.textarea}
