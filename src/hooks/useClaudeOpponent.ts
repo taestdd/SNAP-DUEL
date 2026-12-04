@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Action, GameState } from "@/game/engine/types";
 import { selectCard, shouldTag, selectDraftCards, selectDiscards } from "@/game/engine/ai";
 import { getCard } from "@/game/engine/cards";
@@ -18,6 +18,38 @@ export type ClaudeDecisionEntry = {
 
 function cardName(id: string): string {
   return getCard(id)?.name ?? id;
+}
+
+type DecisionKind = ClaudeDecisionEntry["kind"];
+const DRAFT_COUNT = 3;
+
+/**
+ * 지금 AI가 내려야 할 결정의 식별 키 (해당 결정 지점이 아니면 null).
+ * 같은 키로는 요청을 한 번만 보내고, 응답이 왔을 때 키가 그대로일 때만 디스패치한다 —
+ * 그 사이 게임이 다른 지점으로 넘어갔다면 늦게 온 응답은 버린다.
+ */
+function decisionKey(state: GameState, kind: DecisionKind): string | null {
+  switch (kind) {
+    case "setup": {
+      const aiTurn =
+        (state.phase === "SETUP_INIT" && state.initiative === "AI") ||
+        (state.phase === "SETUP_OTHER" && state.initiative === "P1");
+      return aiTurn ? `${state.round}:${state.turn}:${state.phase}` : null;
+    }
+    case "selection": {
+      const ps = state.phase === "WAITING_SELECTION" ? state.pendingSelection : null;
+      if (!ps || ps.selectingPlayer !== "AI") return null;
+      // round:turn까지 넣는다 — 다음 턴에 같은 카드가 같은 후보로 다시 물으면 새 결정이다
+      return `${state.round}:${state.turn}:${ps.sourceCardId}:${ps.candidates.join(",")}:${ps.count}`;
+    }
+    case "draft":
+      return state.phase === "ROUND_DRAFT" && state.draftSelections.AI === null ? `${state.round}` : null;
+    case "discard": {
+      const pd = state.phase === "WAITING_DISCARD" ? state.pendingDiscard : null;
+      if (!pd || pd.player !== "AI") return null;
+      return `${state.round}:${state.turn}:${pd.candidates.join(",")}:${pd.count}`;
+    }
+  }
 }
 
 /**
@@ -44,162 +76,121 @@ export function useClaudeOpponent(
     deckHint?: string;
   },
 ): { thinking: boolean; decisionLog: ClaudeDecisionEntry[] } {
-  const [thinking, setThinking] = useState(false);
+  const { enabled, isTagAnimating, deckHint } = opts;
+  const [inFlight, setInFlight] = useState(0);
   const [decisionLog, setDecisionLog] = useState<ClaudeDecisionEntry[]>([]);
-  const activeCount = useRef(0);
-  const setupKeyRef = useRef<string | null>(null);
-  const selectionKeyRef = useRef<string | null>(null);
-  const draftKeyRef = useRef<string | null>(null);
-  const discardKeyRef = useRef<string | null>(null);
+  /** 결정 지점별로 마지막으로 요청을 보낸 키 — 같은 결정을 두 번 묻지 않는다 */
+  const requestedRef = useRef<Partial<Record<DecisionKind, string>>>({});
 
-  function begin() {
-    activeCount.current += 1;
-    setThinking(true);
-  }
-  function end() {
-    activeCount.current = Math.max(0, activeCount.current - 1);
-    if (activeCount.current === 0) setThinking(false);
-  }
+  /** 응답 도착 시점에 그 결정이 아직 유효한지 — 최신 state로 판단한다 */
+  const isStillPending = useEffectEvent((kind: DecisionKind, key: string) =>
+    enabled && decisionKey(state, kind) === key,
+  );
 
-  function logDecision(entry: ClaudeDecisionEntry) {
-    setDecisionLog((prev) => [...prev, entry]);
-  }
+  /**
+   * 결정 하나를 요청하고, 응답(또는 fetch 실패 시 로컬 규칙 폴백)이 아직 유효하면 반영한다.
+   * effect의 정리 함수로 취소하지 않는다 — 취소 후 같은 키로 재실행되면 중복 방지에 걸려
+   * 결정이 영영 디스패치되지 않는다(StrictMode의 마운트 재실행이 그 예). 대신 도착 시점에
+   * 키를 다시 확인해 늦은 응답만 버린다.
+   */
+  const request = useEffectEvent(<T,>(
+    kind: DecisionKind,
+    key: string,
+    body: object,
+    fallback: () => T,
+    apply: (decision: T) => ClaudeDecisionEntry["summary"],
+    reasoningOf: (decision: T) => string | null,
+  ) => {
+    if (requestedRef.current[kind] === key) return;
+    requestedRef.current[kind] = key;
 
-  async function postMove<T>(body: object): Promise<T> {
-    const res = await fetch("/api/ai/move", {
+    const { round, turn } = state;
+    setInFlight((n) => n + 1);
+    fetch("/api/ai/move", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(deckHint ? { ...body, deckHint } : body),
-    });
-    if (!res.ok) throw new Error(`ai/move ${res.status}`);
-    return res.json();
-  }
-
-  const { enabled, isTagAnimating, deckHint } = opts;
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`ai/move ${res.status}`);
+        return res.json() as Promise<T>;
+      })
+      .catch(fallback)
+      .then((decision) => {
+        if (!isStillPending(kind, key)) return;
+        const summary = apply(decision);
+        setDecisionLog((prev) => [...prev, { round, turn, kind, summary, reasoning: reasoningOf(decision) }]);
+      })
+      .finally(() => setInFlight((n) => n - 1));
+  });
 
   // ── SETUP: 카드 선택 + 태그 ──────────────────────────────────────────────
-  useEffect(() => {
-    if (!enabled) return;
-    const shouldAiAct =
-      (state.phase === "SETUP_INIT" && state.initiative === "AI") ||
-      (state.phase === "SETUP_OTHER" && state.initiative === "P1");
-    if (!shouldAiAct || isTagAnimating) return;
-
-    const key = `${state.round}:${state.turn}:${state.phase}`;
-    if (setupKeyRef.current === key) return;
-    setupKeyRef.current = key;
-
-    let cancelled = false;
-    begin();
-    postMove<{ tag: boolean; play: { id: string; idx: number } | null; reasoning: string | null }>({ kind: "setup", state })
-      .catch(() => ({ tag: shouldTag(state, "AI"), play: selectCard(state, "AI"), reasoning: null }))
-      .then((decision) => {
-        if (cancelled) return;
-        dispatch({ type: "AI/SETUP_DECIDE", tag: decision.tag, play: decision.play });
-        const cardPart = decision.play ? `${cardName(decision.play.id)} 사용` : "패스";
-        logDecision({
-          round: state.round, turn: state.turn, kind: "setup",
-          summary: decision.tag ? `${cardPart} + 태그` : cardPart,
-          reasoning: decision.reasoning,
-        });
-      })
-      .finally(end);
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, state.phase, state.initiative, state.round, state.turn, isTagAnimating]);
+  const setupKey = enabled && !isTagAnimating ? decisionKey(state, "setup") : null;
+  const requestSetup = useEffectEvent((key: string) => {
+    type D = { tag: boolean; play: { id: string; idx: number } | null; reasoning: string | null };
+    request<D>(
+      "setup", key, { kind: "setup", state },
+      () => ({ tag: shouldTag(state, "AI"), play: selectCard(state, "AI"), reasoning: null }),
+      (d) => {
+        dispatch({ type: "AI/SETUP_DECIDE", tag: d.tag, play: d.play });
+        const cardPart = d.play ? `${cardName(d.play.id)} 사용` : "패스";
+        return d.tag ? `${cardPart} + 태그` : cardPart;
+      },
+      (d) => d.reasoning,
+    );
+  });
+  useEffect(() => { if (setupKey) requestSetup(setupKey); }, [setupKey]);
 
   // ── WAITING_SELECTION: 카드 선택 효과 ────────────────────────────────────
-  useEffect(() => {
-    if (!enabled) return;
-    if (state.phase !== "WAITING_SELECTION" || !state.pendingSelection) return;
-    if (state.pendingSelection.selectingPlayer !== "AI") return;
-
-    const ps = state.pendingSelection;
-    const key = `${ps.sourceCardId}:${ps.candidates.join(",")}:${ps.count}`;
-    if (selectionKeyRef.current === key) return;
-    selectionKeyRef.current = key;
-
-    let cancelled = false;
-    begin();
-    postMove<{ selectedCards: string[]; reasoning: string | null }>({ kind: "selection", state })
-      .catch(() => ({ selectedCards: ps.candidates.slice(0, ps.count), reasoning: null }))
-      .then(({ selectedCards, reasoning }) => {
-        if (cancelled) return;
+  const selectionKey = enabled ? decisionKey(state, "selection") : null;
+  const requestSelection = useEffectEvent((key: string) => {
+    const ps = state.pendingSelection!;
+    type D = { selectedCards: string[]; reasoning: string | null };
+    request<D>(
+      "selection", key, { kind: "selection", state },
+      () => ({ selectedCards: ps.candidates.slice(0, ps.count), reasoning: null }),
+      ({ selectedCards }) => {
         if (selectedCards.length > 0) dispatch({ type: "SELECTION/CONFIRM", selectedCards });
         else dispatch({ type: "SELECTION/SKIP" });
-        logDecision({
-          round: state.round, turn: state.turn, kind: "selection",
-          summary: selectedCards.length > 0 ? `선택: ${selectedCards.map(cardName).join(", ")}` : "선택 안 함",
-          reasoning,
-        });
-      })
-      .finally(end);
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, state.phase, state.pendingSelection]);
+        return selectedCards.length > 0 ? `선택: ${selectedCards.map(cardName).join(", ")}` : "선택 안 함";
+      },
+      (d) => d.reasoning,
+    );
+  });
+  useEffect(() => { if (selectionKey) requestSelection(selectionKey); }, [selectionKey]);
 
   // ── ROUND_DRAFT ──────────────────────────────────────────────────────────
-  const DRAFT_COUNT = 3;
-  useEffect(() => {
-    if (!enabled) return;
-    if (state.phase !== "ROUND_DRAFT") return;
-    if (state.draftSelections.AI !== null) return;
-
-    const key = `${state.round}`;
-    if (draftKeyRef.current === key) return;
-    draftKeyRef.current = key;
-
-    let cancelled = false;
-    begin();
-    postMove<{ cardIds: string[]; reasoning: string | null }>({ kind: "draft", state, count: DRAFT_COUNT })
-      .catch(() => ({ cardIds: selectDraftCards(state, "AI", DRAFT_COUNT), reasoning: null }))
-      .then(({ cardIds, reasoning }) => {
-        if (cancelled) return;
+  const draftKey = enabled ? decisionKey(state, "draft") : null;
+  const requestDraft = useEffectEvent((key: string) => {
+    type D = { cardIds: string[]; reasoning: string | null };
+    request<D>(
+      "draft", key, { kind: "draft", state, count: DRAFT_COUNT },
+      () => ({ cardIds: selectDraftCards(state, "AI", DRAFT_COUNT), reasoning: null }),
+      ({ cardIds }) => {
         dispatch({ type: "SUBMIT_DRAFT", player: "AI", cardIds });
-        logDecision({
-          round: state.round, turn: state.turn, kind: "draft",
-          summary: `드래프트: ${cardIds.map(cardName).join(", ")}`,
-          reasoning,
-        });
-      })
-      .finally(end);
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, state.phase, state.round, state.draftSelections.AI]);
+        return `드래프트: ${cardIds.map(cardName).join(", ")}`;
+      },
+      (d) => d.reasoning,
+    );
+  });
+  useEffect(() => { if (draftKey) requestDraft(draftKey); }, [draftKey]);
 
   // ── WAITING_DISCARD: AI 자기 초과분 ──────────────────────────────────────
-  useEffect(() => {
-    if (!enabled) return;
-    if (state.phase !== "WAITING_DISCARD" || !state.pendingDiscard) return;
-    if (state.pendingDiscard.player !== "AI") return;
-
-    const pd = state.pendingDiscard;
-    const key = `${state.round}:${state.turn}:${pd.candidates.join(",")}:${pd.count}`;
-    if (discardKeyRef.current === key) return;
-    discardKeyRef.current = key;
-
-    let cancelled = false;
-    begin();
-    postMove<{ discardCards: string[]; reasoning: string | null }>({ kind: "discard", state })
-      .catch(() => ({ discardCards: selectDiscards(state, "AI", pd.count), reasoning: null }))
-      .then(({ discardCards, reasoning }) => {
-        if (cancelled) return;
+  const discardKey = enabled ? decisionKey(state, "discard") : null;
+  const requestDiscard = useEffectEvent((key: string) => {
+    const pd = state.pendingDiscard!;
+    type D = { discardCards: string[]; reasoning: string | null };
+    request<D>(
+      "discard", key, { kind: "discard", state },
+      () => ({ discardCards: selectDiscards(state, "AI", pd.count), reasoning: null }),
+      ({ discardCards }) => {
         dispatch({ type: "DISCARD/CONFIRM", discardCards });
-        const names = discardCards.map((key) => cardName(key.split("::")[0]));
-        logDecision({
-          round: state.round, turn: state.turn, kind: "discard",
-          summary: `버림: ${names.join(", ")}`,
-          reasoning,
-        });
-      })
-      .finally(end);
+        return `버림: ${discardCards.map((k) => cardName(k.split("::")[0])).join(", ")}`;
+      },
+      (d) => d.reasoning,
+    );
+  });
+  useEffect(() => { if (discardKey) requestDiscard(discardKey); }, [discardKey]);
 
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, state.phase, state.pendingDiscard, state.round, state.turn]);
-
-  return { thinking, decisionLog };
+  return { thinking: inFlight > 0, decisionLog };
 }

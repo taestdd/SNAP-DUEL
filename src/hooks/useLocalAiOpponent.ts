@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import type { Action, GameState } from "@/game/engine/types";
 import { selectDiscards, selectDraftCards } from "@/game/engine/ai";
 
@@ -42,17 +42,14 @@ export function useLocalAiOpponent(
 
   // ROUND_DRAFT: 드래프트 제출
   const draftPending = enabled && state.phase === "ROUND_DRAFT" && state.draftSelections.AI === null;
+  const submitDraft = useEffectEvent(() => {
+    dispatch({ type: "SUBMIT_DRAFT", player: "AI", cardIds: selectDraftCards(state, "AI", DRAFT_COUNT) });
+  });
   useEffect(() => {
     if (!draftPending) return;
-    const cardIds = selectDraftCards(state, "AI", DRAFT_COUNT);
-    const t = setTimeout(
-      () => dispatch({ type: "SUBMIT_DRAFT", player: "AI", cardIds }),
-      DRAFT_THINK_MS,
-    );
+    const t = setTimeout(submitDraft, DRAFT_THINK_MS);
     return () => clearTimeout(t);
-    // 드래프트 진입 시점의 덱으로 한 번만 결정한다 (P1 제출로 state가 바뀌어도 재계산 불필요)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftPending, state.round, dispatch]);
+  }, [draftPending, state.round]);
 
   // WAITING_SELECTION: AI 차례면 후보 앞에서부터 선택
   const selection = state.phase === "WAITING_SELECTION" ? state.pendingSelection : null;
@@ -65,12 +62,13 @@ export function useLocalAiOpponent(
 
   // WAITING_DISCARD: AI 자기 초과분 버리기 (P1 것은 DiscardModal 대기)
   const discard = state.phase === "WAITING_DISCARD" ? state.pendingDiscard : null;
+  const confirmDiscard = useEffectEvent((count: number) => {
+    dispatch({ type: "DISCARD/CONFIRM", discardCards: selectDiscards(state, "AI", count) });
+  });
   useEffect(() => {
     if (!enabled || !discard || discard.player !== "AI") return;
-    dispatch({ type: "DISCARD/CONFIRM", discardCards: selectDiscards(state, "AI", discard.count) });
-    // selectDiscards는 진입 시점의 손패로 한 번만 결정한다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, discard, dispatch]);
+    confirmDiscard(discard.count);
+  }, [enabled, discard]);
 
   return { thinking };
 }

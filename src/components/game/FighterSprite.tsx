@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { FighterPose } from "@/game/engine/types";
 import { CHARACTERS } from "@/game/engine/characters";
 import { CHARACTER_SPRITES, frameToBackgroundPosition, backgroundSize } from "@/game/animation/spriteMap";
@@ -47,13 +47,6 @@ export default function FighterSprite({
     setShownPoseClock(poseClock);
     setFrameIdx(0);
   }
-  // rAF 루프가 최신 값을 읽도록 커밋마다 동기화 (렌더 중 ref 쓰기 금지)
-  const frozenUntilRef = useRef(frozenUntil);
-  const entryRef = useRef(entry);
-  useLayoutEffect(() => {
-    frozenUntilRef.current = frozenUntil;
-    entryRef.current = entry;
-  });
   const spriteRef = useRef<HTMLDivElement>(null);
 
   // 포즈 클럭 기준점 + 누적 freeze 시간. rAF마다 "지금이 몇 번째 프레임인지"를
@@ -66,38 +59,41 @@ export default function FighterSprite({
   const lastTickRef = useRef(0);
   const rafRef = useRef<number | null>(null);
 
+  // 한 틱 — rAF 루프 안에서 부르므로 최신 entry·frozenUntil을 읽는다 (effect event)
+  const tick = useEffectEvent(() => {
+    const nowTick = Date.now();
+    if (nowTick < frozenUntil) {
+      frozenAccumRef.current += nowTick - lastTickRef.current;
+    }
+    lastTickRef.current = nowTick;
+
+    const elapsed = nowTick - startedAtRef.current - frozenAccumRef.current;
+    const raw = Math.round(elapsed / (1000 / entry.fps));
+    const len = entry.frames.length;
+    const idx = entry.hold
+      ? Math.min(Math.max(raw, 0), len - 1)
+      : ((raw % len) + len) % len;
+
+    setFrameIdx((prev) => (prev === idx ? prev : idx));
+  });
+
+  // 포즈 클럭(poseKey:pose)이 바뀔 때만 시작점을 다시 잡는다
   useLayoutEffect(() => {
     const now = Date.now();
     startedAtRef.current = now;
     frozenAccumRef.current = 0;
     lastTickRef.current = now;
 
-    const frameMs = 1000 / entry.fps;
-
-    function tick() {
-      const nowTick = Date.now();
-      if (nowTick < frozenUntilRef.current) {
-        frozenAccumRef.current += nowTick - lastTickRef.current;
-      }
-      lastTickRef.current = nowTick;
-
-      const elapsed = nowTick - startedAtRef.current - frozenAccumRef.current;
-      const raw = Math.round(elapsed / frameMs);
-      const len = entryRef.current.frames.length;
-      const idx = entryRef.current.hold
-        ? Math.min(Math.max(raw, 0), len - 1)
-        : ((raw % len) + len) % len;
-
-      setFrameIdx((prev) => (prev === idx ? prev : idx));
-      rafRef.current = requestAnimationFrame(tick);
+    function loop() {
+      tick();
+      rafRef.current = requestAnimationFrame(loop);
     }
-    rafRef.current = requestAnimationFrame(tick);
+    rafRef.current = requestAnimationFrame(loop);
 
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poseKey, pose]);
+  }, [poseClock]);
 
   useLayoutEffect(() => {
     if (flashKey === 0) return;

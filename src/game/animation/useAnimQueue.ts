@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import type { CombatAnimationEvent } from "@/game/engine/types";
 
 /**
@@ -13,17 +13,17 @@ export function useAnimQueue(
   onEvent: (event: CombatAnimationEvent) => void,
   running: boolean,
 ): void {
+  // 타이머는 events/running이 바뀔 때만 다시 건다 — onEvent는 매 렌더 새 함수여도 최신 것을 부른다
+  const fire = useEffectEvent((ev: CombatAnimationEvent) => onEvent(ev));
   useEffect(() => {
     if (!running || events.length === 0) return;
 
     const timers = events.map((ev) =>
-      setTimeout(() => onEvent(ev), ev.delay),
+      setTimeout(() => fire(ev), ev.delay),
     );
 
     return () => {
       for (const t of timers) clearTimeout(t);
     };
-    // onEvent는 useCallback으로 안정화된 참조를 전달해야 함
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, running]);
 }

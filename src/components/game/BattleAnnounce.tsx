@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import styles from "./BattleAnnounce.module.css";
 
 export type AnnounceVariant = "round" | "ready" | "fight" | "turn" | "clash";
@@ -15,10 +15,11 @@ export type AnnounceStep = { text: string; variant: AnnounceVariant; ms: number 
  */
 export default function BattleAnnounce({ steps, onDone }: { steps: AnnounceStep[]; onDone: () => void }) {
   const [i, setI] = useState(0);
-  const onDoneRef = useRef(onDone);
-  useEffect(() => { onDoneRef.current = onDone; });
+  const finish = useEffectEvent(() => onDone());
 
-  useEffect(() => {
+  // 마운트 시 한 번 재생한다 — 새 안내는 부모가 key를 바꿔 새로 마운트한다.
+  // 그래서 steps가 렌더 사이에 새 배열로 바뀌어도(같은 내용) 타임라인을 다시 시작하지 않는다.
+  const play = useEffectEvent(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     let acc = 0;
     for (let k = 1; k < steps.length; k++) {
@@ -27,10 +28,10 @@ export default function BattleAnnounce({ steps, onDone }: { steps: AnnounceStep[
       timers.push(setTimeout(() => setI(idx), acc));
     }
     acc += steps[steps.length - 1].ms;
-    timers.push(setTimeout(() => onDoneRef.current(), acc));
+    timers.push(setTimeout(finish, acc));
     return () => timers.forEach(clearTimeout);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => play(), []);
 
   const cur = steps[i];
   return (

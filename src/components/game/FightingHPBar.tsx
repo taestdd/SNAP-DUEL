@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Combatant } from "@/game/engine/types";
 import { CHARACTERS, getCharacter } from "@/game/engine/characters";
 import { getBenchChar } from "@/game/engine/stateHelpers";
@@ -29,18 +29,27 @@ export default function FightingHPBar({
 
   const [ghostHp, setGhostHp] = useState<Record<string, number>>(() => ({ ...effectiveCharHp }));
   const [brokenPortraits, setBrokenPortraits] = useState<Record<string, boolean>>({});
-  const prevHpRef = useRef<Record<string, number>>({ ...effectiveCharHp });
 
+  // 고스트 바: 데미지면 GHOST_DELAY_MS 뒤에 따라 내려오고, 회복·리셋이면 바로 맞춘다.
+  // HP 변화 감지는 렌더 중 조정으로 하고, 지연만 effect 타이머가 맡는다.
+  const [lastHp, setLastHp] = useState(effectiveCharHp);
+  const [pendingGhost, setPendingGhost] = useState<Record<string, number> | null>(null);
+  const hpChanged = charIds.some((id) => (effectiveCharHp[id] ?? 0) !== (lastHp[id] ?? 0));
+  if (hpChanged) {
+    const damaged = charIds.some((id) => (effectiveCharHp[id] ?? 0) < (lastHp[id] ?? 0));
+    setLastHp(effectiveCharHp);
+    if (damaged) {
+      setPendingGhost({ ...effectiveCharHp });
+    } else {
+      setPendingGhost(null);
+      setGhostHp({ ...effectiveCharHp });
+    }
+  }
   useEffect(() => {
-    const prev = prevHpRef.current;
-    const next = { ...effectiveCharHp };
-    const hasDamage = charIds.some((id) => (next[id] ?? 0) < (prev[id] ?? 0));
-    prevHpRef.current = { ...next };
-    if (!hasDamage) { setGhostHp({ ...next }); return; }
-    const timer = setTimeout(() => setGhostHp({ ...next }), GHOST_DELAY_MS);
+    if (!pendingGhost) return;
+    const timer = setTimeout(() => setGhostHp(pendingGhost), GHOST_DELAY_MS);
     return () => clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(effectiveCharHp)]);
+  }, [pendingGhost]);
 
   const { activeCharacter } = combatant;
   const isRight = side === "right";

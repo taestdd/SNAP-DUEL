@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useEffectEvent, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { joinRoom, saveGuestConfig, subscribeRoom } from "@/lib/roomService";
 import type { RoomData } from "@/lib/roomService";
@@ -18,17 +18,18 @@ function JoinForm() {
   const [stage, setStage] = useState<Stage>("input");
   const [error, setError] = useState("");
 
+  const hasPlayer = player !== null;
   useEffect(() => {
-    if (!player) router.replace("/");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!hasPlayer) router.replace("/");
+  }, [hasPlayer, router]);
 
   // QR 스캔으로 들어온 경우 자동 참여
-  useEffect(() => {
+  // 마운트 시 한 번 — 이후 URL이 바뀌어도 다시 참여하지 않는다
+  const autoJoin = useEffectEvent(() => {
     const qrCode = searchParams.get("code");
     if (qrCode) handleJoin(qrCode);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => autoJoin(), []);
 
   async function handleJoin(joinCode?: string) {
     if (!player) return;
