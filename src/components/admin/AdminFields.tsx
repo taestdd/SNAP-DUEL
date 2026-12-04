@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import styles from "./AdminForm.module.css";
 
 /**
@@ -18,8 +18,13 @@ export function NumericInput({
   onChange: (n: number) => void;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
   const [str, setStr] = useState(String(value));
-
-  useEffect(() => { setStr(String(value)); }, [value]);
+  // 바깥에서 value가 바뀌면 입력 문자열을 맞춘다 — effect 대신 렌더 중 조정
+  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (value !== syncedValue) {
+    setSyncedValue(value);
+    setStr(String(value));
+  }
 
   return (
     <input

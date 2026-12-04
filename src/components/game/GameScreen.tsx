@@ -124,13 +124,15 @@ export default function GameScreen({
   const deckBtnRef = useRef<HTMLButtonElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 
-  // 외부 원인(상대 항복, 게임 종료 등)으로 GAME_OVER가 되면 열린 메뉴/다이얼로그를 닫음
-  useEffect(() => {
+  // 외부 원인(상대 항복, 게임 종료 등)으로 GAME_OVER가 되면 열린 메뉴/다이얼로그를 닫는다 — 렌더 중 조정
+  const [wasGameOver, setWasGameOver] = useState(isGameOver);
+  if (isGameOver !== wasGameOver) {
+    setWasGameOver(isGameOver);
     if (isGameOver) {
       setMenuOpen(false);
       setConfirmSurrender(false);
     }
-  }, [isGameOver]);
+  }
 
   useEffect(() => {
     if (!logOpen && !deckOpen && !menuOpen) return;
@@ -366,7 +368,7 @@ export default function GameScreen({
         <div className={styles.arenaBlock}>
           {/* HUD: 전투 배경 위에 겹쳐 놓는다 (나 · 라운드 · AI 한 줄) */}
           <div className={styles.hud}>
-            <FightingHPBar combatant={state.P1} side="left" label="YOU" overrideCharacterHp={p1DisplayCharHp} combo={effectiveCombo.count} isInitiative={isP1Initiative} />
+            <FightingHPBar combatant={state.P1} side="left" label="YOU" overrideCharacterHp={p1DisplayCharHp} isInitiative={isP1Initiative} />
             <div className={styles.hudCenter}>
               <button
                 ref={menuBtnRef}
@@ -393,7 +395,7 @@ export default function GameScreen({
                 </span>
               )}
             </div>
-            <FightingHPBar combatant={state.AI} side="right" label="AI" isThinking={isAiThinking} overrideCharacterHp={aiDisplayCharHp} combo={effectiveCombo.count} isInitiative={isAIInitiative} />
+            <FightingHPBar combatant={state.AI} side="right" label="AI" isThinking={isAiThinking} overrideCharacterHp={aiDisplayCharHp} isInitiative={isAIInitiative} />
           </div>
 
           {/* 아레나 */}

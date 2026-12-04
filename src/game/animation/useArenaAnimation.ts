@@ -204,8 +204,12 @@ export function useArenaAnimation(
   }, []);
 
   // ── ANIMATING 진입: animScript → 이벤트 큐 생성 + 완료 타이머 ────────────────
+  // set-state-in-effect 예외: 페이즈 진입/이탈 시점에 연출 상태 전체를 초기화하고 타이머를
+  // 거는 "페이즈 동안의 재생" 효과다(CLAUDE.md 전환 감지 규칙의 예외 항목). 렌더 중 조정으로
+  // 옮기면 타이머·큐 생성이 effect와 렌더로 쪼개져 오히려 읽기 어려워진다.
   useEffect(() => {
     if (state.phase !== "ANIMATING") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAnimRunning(false);
       setDisplayedHp(null);
       setDisplayedCounteredPlayer(null);
@@ -250,9 +254,11 @@ export function useArenaAnimation(
   }, [state.phase]);
 
   // ── GAME_OVER: KO 포즈 ───────────────────────────────────────────────────────
+  // set-state-in-effect 예외: 위와 같은 "페이즈 동안" 효과 (GAME_OVER 진입 시 KO 포즈)
   useEffect(() => {
     if (state.phase !== "GAME_OVER") return;
     if (state.winner === "AI") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPlayerPose("ko");
       setPlayerPoseKey((k) => k + 1);
     } else if (state.winner === "P1") {

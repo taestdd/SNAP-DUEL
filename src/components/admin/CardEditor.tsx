@@ -317,7 +317,6 @@ export default function CardEditor({ initial, mode }: Props) {
                   </div>
                 </div>
                 {id && (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={`/sprites/cards/${id}.png`}
                     alt="일러스트 미리보기"

@@ -14,7 +14,6 @@ export default function FightingHPBar({
   label,
   isThinking,
   overrideCharacterHp,
-  combo = 0,
   isInitiative = false,
 }: {
   combatant: Combatant;
@@ -23,7 +22,6 @@ export default function FightingHPBar({
   isThinking?: boolean;
   /** ANIMATING 중 표시용 HP 오버라이드. 설정 시 combatant.characterHp 대신 사용 */
   overrideCharacterHp?: Record<string, number>;
-  combo?: number;
   isInitiative?: boolean;
 }) {
   const effectiveCharHp = overrideCharacterHp ?? combatant.characterHp;
@@ -44,7 +42,7 @@ export default function FightingHPBar({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(effectiveCharHp)]);
 
-  const { status, block, airborneStack, activeCharacter } = combatant;
+  const { activeCharacter } = combatant;
   const isRight = side === "right";
   const benchChar = getBenchChar(combatant);
 

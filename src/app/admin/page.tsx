@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./page.module.css";
 import type { CardSchemaType } from "@/game/engine/cardSchema";
@@ -29,25 +30,29 @@ function isTab(v: string | null): v is Tab {
 }
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<Tab>("cards");
+  return (
+    <Suspense>
+      <AdminPageInner />
+    </Suspense>
+  );
+}
 
-  // ?tab= 복원 — 마운트 후에 읽어야 SSR 결과와 어긋나지 않는다.
-  // (편집기가 저장 후 ?tab=characters 로 돌려보내도 종전에는 항상 카드 탭이 열렸다)
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (isTab(t)) setTab(t);
-  }, []);
+function AdminPageInner() {
+  // 탭은 URL(?tab=)이 단일 진실원 — 편집기가 저장 후 ?tab=characters로 돌려보내면 그 탭이 열린다
+  const tabParam = useSearchParams().get("tab");
+  const tab: Tab = isTab(tabParam) ? tabParam : "cards";
 
-  /** 탭 전환 시 URL도 맞춘다 — 새로고침·뒤로가기·편집 후 복귀가 같은 탭을 연다 */
+  /** 탭 전환 = URL 교체. Next가 history.replaceState를 useSearchParams에 반영한다 */
   function changeTab(next: Tab) {
-    setTab(next);
     setShowBulkImport(false);
     window.history.replaceState(null, "", next === "cards" ? "/admin" : `/admin?tab=${next}`);
   }
   const [cards, setCards] = useState<Record<string, CardSchemaType>>({});
   const [decks, setDecks] = useState<Record<string, DeckSchemaType>>({});
   const [characters, setCharacters] = useState<Record<string, CharacterDefSchemaType>>({});
-  const [loading, setLoading] = useState(true);
+  /** 마지막으로 데이터를 받아 온 탭 — 지금 탭과 다르면 로딩 중 */
+  const [loadedTab, setLoadedTab] = useState<Tab | null>(null);
+  const loading = loadedTab !== tab;
   const [showBulkImport, setShowBulkImport] = useState(false);
 
   // 카드 필터/정렬 상태 — sessionStorage로 복원
@@ -64,7 +69,7 @@ export default function AdminPage() {
   }, [search, filterType, filterTag, filterCondition, filterAltCost, sortField, sortDir]);
 
   useEffect(() => {
-    setLoading(true);
+    let cancelled = false; // 탭을 빠르게 바꾸면 늦게 도착한 이전 탭 응답을 버린다
     const url =
       tab === "cards" ? "/api/admin/cards"
       : tab === "decks" ? "/api/admin/decks"
@@ -72,11 +77,13 @@ export default function AdminPage() {
     fetch(url)
       .then((r) => r.json())
       .then((data) => {
+        if (cancelled) return;
         if (tab === "cards") setCards(data);
         else if (tab === "decks") setDecks(data);
         else setCharacters(data);
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!cancelled) setLoadedTab(tab); });
+    return () => { cancelled = true; };
   }, [tab]);
 
   const filteredCards = useMemo(() => {

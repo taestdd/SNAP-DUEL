@@ -39,10 +39,21 @@ export default function FighterSprite({
   const config = CHARACTER_SPRITES[spriteId] ?? Object.values(CHARACTER_SPRITES)[0]!;
   const entry = config.poses[pose];
   const [frameIdx, setFrameIdx] = useState(0);
+  // 포즈가 바뀌면 첫 프레임부터 — 렌더 중 조정이라 새 포즈가 이전 포즈의 프레임 번호로
+  // 한 번 그려지는 일이 없다 (effect에서 리셋하면 커밋 후에야 반영된다)
+  const poseClock = `${poseKey}:${pose}`;
+  const [shownPoseClock, setShownPoseClock] = useState(poseClock);
+  if (poseClock !== shownPoseClock) {
+    setShownPoseClock(poseClock);
+    setFrameIdx(0);
+  }
+  // rAF 루프가 최신 값을 읽도록 커밋마다 동기화 (렌더 중 ref 쓰기 금지)
   const frozenUntilRef = useRef(frozenUntil);
-  frozenUntilRef.current = frozenUntil;
   const entryRef = useRef(entry);
-  entryRef.current = entry;
+  useLayoutEffect(() => {
+    frozenUntilRef.current = frozenUntil;
+    entryRef.current = entry;
+  });
   const spriteRef = useRef<HTMLDivElement>(null);
 
   // 포즈 클럭 기준점 + 누적 freeze 시간. rAF마다 "지금이 몇 번째 프레임인지"를
@@ -60,7 +71,6 @@ export default function FighterSprite({
     startedAtRef.current = now;
     frozenAccumRef.current = 0;
     lastTickRef.current = now;
-    setFrameIdx(0);
 
     const frameMs = 1000 / entry.fps;
 
