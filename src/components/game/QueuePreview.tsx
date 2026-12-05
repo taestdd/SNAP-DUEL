@@ -83,7 +83,12 @@ export default function QueuePreview({
       )}
 
       {detailCardId && (
-        <CardDetailModal cardId={detailCardId} onClose={() => setDetailCardId(null)} />
+        <CardDetailModal
+          cardId={detailCardId}
+          onClose={() => setDetailCardId(null)}
+          gameState={state}
+          playerId={me.id}
+        />
       )}
     </div>
   );

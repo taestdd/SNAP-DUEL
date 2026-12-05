@@ -16,6 +16,7 @@ const FAN_RADIUS = 600;     // 피벗 위치 (카드 바닥 아래 px)
 const ANGLE_PER_CARD = 6;   // 카드 1장당 각도 (deg)
 const MAX_HALF_ANGLE = 22;  // 중앙에서 최대 각도 (deg)
 const SELECTED_LIFT = 24;   // 선택 시 위로 올리는 거리 (px)
+const PENNANT_OVERHANG = 6; // CardView 깃발이 카드 왼쪽 밖으로 나가는 폭 (px, scale 1 기준)
 
 // 컨테이너 폭을 넘어서지 않도록, 가장 바깥 카드가 벗어날 수 있는 최대 각도를 계산
 // (회전하면 카드 자체의 바운딩박스도 넓어지므로 중심 이동량 + 회전된 반폭을 함께 고려)
@@ -110,7 +111,11 @@ export default function Hand({
   const CARD_H = BASE_CARD_H * scale;
   const cardTop = Math.max(0, (containerHeight - CARD_H) / 2);
   const cardLeft = Math.max(0, containerWidth / 2 - CARD_W / 2);
-  const maxHalfAngle = Math.min(MAX_HALF_ANGLE, maxHalfAngleForWidth(containerWidth, CARD_W, CARD_H));
+  // 맨 왼쪽 카드의 깃발이 잘리지 않도록 양옆으로 깃발 폭만큼 덜 쓴다
+  const maxHalfAngle = Math.min(
+    MAX_HALF_ANGLE,
+    maxHalfAngleForWidth(containerWidth - 2 * PENNANT_OVERHANG * scale, CARD_W, CARD_H),
+  );
 
   const handleCycle = useCallback(() => {
     if (n < 2 || cyclingIdx !== null) return;
@@ -201,7 +206,6 @@ export default function Hand({
                     disabled={!canSelect}
                     conditionBlocked={conditionBlocked}
                     selected={isSelected}
-                    handMode
                     stats={stats}
                     onClick={() => onSelectCard(cardId, idx)}
                     onLongPress={() => setDetailCard({ cardId, handIndex: idx })}

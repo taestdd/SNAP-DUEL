@@ -3,8 +3,6 @@ import styles from "./CardView.module.css";
 import { getCard } from "@/game/engine/cards";
 import type { CardStats } from "@/game/engine/types";
 import { effectLabel } from "./cardLabels";
-import CostBox from "./CostBox";
-import DelayCircle from "./DelayCircle";
 
 export { effectLabel };
 
@@ -13,27 +11,64 @@ export function cardArtSrc(cardId: string): string {
   return `/sprites/cards/${cardId}.png`;
 }
 
-export function effectBadgeClass(type: string, damageType?: string) {
-  if (type === "tag") return styles.tagTag;
-  if (damageType === "ground") return styles.tagGround;
-  if (damageType === "anti-air") return styles.tagAntiAir;
-  if (type === "airborne") return styles.tagAirborne;
-  return "";
-}
-
-function deltaClass(delta: number, higherIsBetter = true) {
-  if (delta === 0) return "";
-  return (higherIsBetter ? delta > 0 : delta < 0) ? styles.statBoosted : styles.statNerfed;
-}
-
+/** 딜레이 레일 칸 수 — 0..RAIL_CELLS-1을 칸으로, 그 이상은 레일 끝(화살촉)으로 표시 */
+const RAIL_CELLS = 5;
 const LONG_PRESS_MS = 480;
 
+/** 공격 카드 아이콘 (폭발) */
+function BurstIcon() {
+  return (
+    <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden>
+      <path d="M10 0 12 6 18 3 14 8 20 10 14 12 18 17 12 14 10 20 8 14 2 17 6 12 0 10 6 8 2 3 8 6Z" />
+    </svg>
+  );
+}
+
+/** 스킬 카드 아이콘 (마름모) */
+function GemIcon() {
+  return (
+    <svg className={styles.icon} viewBox="0 0 12 14" aria-hidden>
+      <path d="M6 0 12 7 6 14 0 7Z" />
+    </svg>
+  );
+}
+
+/**
+ * 딜레이 레일 — 위(0, 먼저 발동)에서 출발해 아래로 흐른다.
+ * 출발점부터 현재 칸까지 흐린 꼬리, 현재 칸이 빛난다.
+ * 원래 값(base)과 다르면 원래 자리를 점선 칸으로 남긴다 — 점선이 머리보다 아래면 빨라진 것.
+ */
+function DelayRail({ delay, base }: { delay: number; base: number }) {
+  const over = delay >= RAIL_CELLS;
+  const head = Math.min(delay, RAIL_CELLS - 1);
+  const was = Math.min(base, RAIL_CELLS - 1);
+  const showWas = was !== head;
+  return (
+    <div className={[styles.rail, over ? styles.railOver : ""].join(" ")} aria-label={`딜레이 ${delay}`}>
+      {Array.from({ length: RAIL_CELLS }, (_, i) => (
+        <i
+          key={i}
+          className={[
+            i === head && !over ? styles.cellOn : i < head || over ? styles.cellTrail : "",
+            showWas && i === was ? styles.cellWas : "",
+          ].join(" ")}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 카드 한 장 (핸드·드래프트 공용).
+ * 카드 면은 일러스트 + 이름 띠뿐이고, 판단에 필요한 코스트·딜레이는
+ * 좌상단 모서리에 걸친 깃발(타입 아이콘 + 코스트 + 딜레이 레일)로 보여 준다.
+ * 공격력·효과는 길게 눌러 여는 상세(CardDetailModal)에서 본다.
+ */
 export default function CardView({
   cardId,
   disabled,
   conditionBlocked = false,
   selected,
-  handMode = false,
   stats,
   onClick,
   onLongPress,
@@ -42,7 +77,6 @@ export default function CardView({
   disabled: boolean;
   conditionBlocked?: boolean;
   selected: boolean;
-  handMode?: boolean;
   /** 실효 스탯 (deriveCardStats). 없으면 base 스탯으로 표시 */
   stats?: CardStats;
   onClick: () => void;
@@ -54,12 +88,10 @@ export default function CardView({
 
   if (!card) return null;
 
-  const effectiveCost = stats ? stats.cost : card.cost;
-  const effectiveDelay = stats ? stats.delay : card.delay;
-  const effectiveGA = stats ? stats.groundAttack : (card.groundAttack ?? 0);
-  const effectiveAA = stats ? stats.antiAirAttack : (card.antiAirAttack ?? 0);
-  const costDelta = effectiveCost - card.cost;
-  const delayAdvantage = card.delay - effectiveDelay; // 양수 = 더 빠름(속도 감소)
+  const isAttack = card.cardType === "attack";
+  const cost = stats ? stats.cost : card.cost;
+  const delay = stats ? stats.delay : card.delay;
+  const costDelta = cost - card.cost;
 
   function startPress() {
     longFiredRef.current = false;
@@ -83,101 +115,45 @@ export default function CardView({
       type="button"
       className={[
         styles.card,
-        handMode ? styles.handCard : "",
+        isAttack ? styles.attack : styles.skill,
         disabled ? styles.disabled : "",
         conditionBlocked ? styles.conditionBlocked : "",
         selected ? styles.selected : "",
       ].join(" ")}
-      style={handMode ? { backgroundImage: `url(${cardArtSrc(card.id)}), linear-gradient(160deg, #2c3140 0%, #171a22 100%)` } : undefined}
       onClick={handleClick}
       onPointerDown={startPress}
       onPointerUp={cancelPress}
       onPointerLeave={cancelPress}
       onPointerCancel={cancelPress}
       disabled={disabled}
+      aria-label={`${card.name}, 코스트 ${cost}, 딜레이 ${delay}`}
     >
-      {handMode ? (
-        <>
-          {/* 상단 헤더: 코스트 박스 + 카드 이름 */}
-          <div className={styles.header}>
-            <CostBox
-              value={effectiveCost}
-              size="lg"
-              disabled={disabled}
-              className={deltaClass(costDelta, false)}
-            >
-              {card.altCost && (
-                <span className={card.altCost.type === "hp" ? styles.altCostHp : styles.altCostDot}>
-                  {card.altCost.type === "hp" ? "♥" : "•"}
-                </span>
-              )}
-            </CostBox>
-            <div className={styles.handCardName}>{card.name}</div>
-          </div>
-
-          {/* 일러스트 영역: 딜레이 원 + 공격 스트립 (배경 이미지는 카드 전체에 적용됨) */}
-          <div className={styles.illustArea}>
-            <DelayCircle
-              value={effectiveDelay}
-              bonus={delayAdvantage}
-              disabled={disabled}
-            />
-
-            <div className={styles.effectChips}>
-              {card.effects.slice(0, 3).map((eff, i) => (
-                <span key={i} className={styles.effectChip}>
-                  {effectLabel(eff.type, eff.damageType)}
-                  {eff.value !== undefined ? ` ${eff.value}` : ""}
-                </span>
-              ))}
-            </div>
-
-            {(card.antiAirAttack !== undefined || card.groundAttack !== undefined) && (
-              <div className={styles.atkStrip}>
-                <span className={styles.atkLabel}>공중</span>
-                <span className={[styles.atkValue, effectiveAA === 0 ? styles.atkDim : ""].join(" ")}>
-                  {effectiveAA}
-                </span>
-                <span className={styles.atkSep}>·</span>
-                <span className={[styles.atkValue, effectiveGA === 0 ? styles.atkDim : ""].join(" ")}>
-                  {effectiveGA}
-                </span>
-                <span className={styles.atkLabel}>지상</span>
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        <div className={styles.top}>
-          <div className={styles.cost}>{effectiveCost}</div>
-          <div className={styles.name}>{card.name}</div>
-          <div className={styles.delay}>{effectiveDelay}</div>
+      <div className={styles.face}>
+        <div className={styles.art} style={{ backgroundImage: `url(${cardArtSrc(card.id)})` }} />
+        <div className={styles.nameBand}>
+          <span className={styles.name}>{card.name}</span>
         </div>
-      )}
+      </div>
 
-      {!handMode && (
-        <div className={styles.footer}>
-          <div className={styles.effectRow}>
-            {card.effects.map((eff, i) => (
-              <span
-                key={i}
-                className={[styles.tag, effectBadgeClass(eff.type, eff.damageType)].join(" ")}
-              >
-                {effectLabel(eff.type, eff.damageType)}
-                {eff.value !== undefined ? ` ${eff.value}` : ""}
-              </span>
-            ))}
-          </div>
-
-          {card.useCondition && (
-            <span className={styles.conditionTag}>
-              {card.useCondition === "ground" ? "⬇" : "⬆"}
+      <div className={styles.pennant}>
+        <div className={styles.head}>
+          {isAttack ? <BurstIcon /> : <GemIcon />}
+          <span
+            className={[
+              styles.cost,
+              costDelta < 0 ? styles.costDown : costDelta > 0 ? styles.costUp : "",
+            ].join(" ")}
+          >
+            {cost}
+          </span>
+          {card.altCost && (
+            <span className={styles.altCost} title={card.altCost.type === "hp" ? "HP로 지불 가능" : "대체 코스트"}>
+              {card.altCost.type === "hp" ? "♥" : "•"}
             </span>
           )}
         </div>
-      )}
-
-      {onLongPress && <div className={styles.longPressHint}>…</div>}
+        <DelayRail delay={delay} base={card.delay} />
+      </div>
     </button>
   );
 }

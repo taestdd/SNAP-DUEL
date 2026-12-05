@@ -4,6 +4,7 @@ import { effectLabel, cardArtSrc } from "./CardView";
 import styles from "./CardDetailModal.module.css";
 import type { GameState, PlayerId, StatModifier } from "@/game/engine/types";
 import { evaluateModifiers } from "@/game/engine/stateHelpers";
+import { deriveCardStats } from "@/game/engine/effects";
 
 const CHECK_LABEL: Record<string, string> = {
   hand_count: "Hand",
@@ -47,6 +48,28 @@ function modifierText(mod: StatModifier): string {
   return `${who}${check} ${condition.op} ${condition.value} → ${statLabel} ${signed(mod.delta)}`;
 }
 
+/** 실효 값 + 원래 값과의 차이. 좋아진 쪽/나빠진 쪽을 다른 스타일로 */
+function StatItem({ label, value, base, lowerIsBetter = false }: {
+  label: string;
+  value: number;
+  base: number;
+  lowerIsBetter?: boolean;
+}) {
+  const delta = value - base;
+  const better = lowerIsBetter ? delta < 0 : delta > 0;
+  return (
+    <div className={styles.metaItem}>
+      <span className={styles.metaLabel}>{label}</span>
+      <span className={styles.metaValue}>
+        {value}
+        {delta !== 0 && (
+          <span className={better ? styles.modActive : styles.modMalus}>({signed(delta)})</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export default function CardDetailModal({
   cardId,
   onClose,
@@ -62,6 +85,17 @@ export default function CardDetailModal({
   const card = getCard(cardId);
   if (!card) return null;
 
+  // 게임 상태가 있으면 핸드와 같은 실효 스탯, 없으면(덱 목록 등) 원래 스탯
+  const stats = gameState && playerId
+    ? deriveCardStats(gameState, playerId, card.id)
+    : {
+        cost: card.cost,
+        delay: card.delay,
+        groundAttack: card.groundAttack ?? 0,
+        antiAirAttack: card.antiAirAttack ?? 0,
+        advantage: card.advantage ?? 0,
+      };
+  // statModifier 목록에서 "지금 발동 중인 조건"을 강조하는 용도로만 쓴다 (수치 계산은 위 stats)
   const activeMods = gameState && playerId && card.statModifiers
     ? evaluateModifiers(gameState, playerId, card.statModifiers)
     : null;
@@ -90,69 +124,20 @@ export default function CardDetailModal({
           </div>
         )}
 
-        {/* 메타 행: 코스트 · 속도 · 공격 스탯 */}
+        {/* 메타 행: 코스트 · 딜레이 · 공격 스탯 — 핸드와 같은 deriveCardStats 값.
+            괄호 안은 카드 원래 값과의 차이 (버프·어드밴티지·statModifiers 전부 반영) */}
         <div className={styles.metaRow}>
-          <div className={styles.metaItem}>
-            <span className={styles.metaLabel}>Cost</span>
-            <span className={styles.metaValue}>
-              {card.cost}
-              {activeMods?.cost ? (
-                <span className={activeMods.cost < 0 ? styles.modActive : styles.modMalus}>
-                  {activeMods.cost > 0 ? `+${activeMods.cost}` : activeMods.cost}
-                </span>
-              ) : null}
-            </span>
-          </div>
+          <StatItem label="Cost" value={stats.cost} base={card.cost} lowerIsBetter />
           <div className={styles.metaDivider} />
-          <div className={styles.metaItem}>
-            <span className={styles.metaLabel}>Delay</span>
-            <span className={styles.metaValue}>
-              {card.delay}
-              {activeMods?.delay ? (
-                <span className={activeMods.delay < 0 ? styles.modActive : styles.modMalus}>
-                  {activeMods.delay > 0 ? `+${activeMods.delay}` : activeMods.delay}
-                </span>
-              ) : null}
-            </span>
-          </div>
+          <StatItem label="Delay" value={stats.delay} base={card.delay} lowerIsBetter />
           {card.cardType === "attack" ? (
             <>
               <div className={styles.metaDivider} />
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>⬇ Atk</span>
-                <span className={styles.metaValue}>
-                  {card.groundAttack ?? 0}
-                  {activeMods?.ground_attack ? (
-                    <span className={activeMods.ground_attack > 0 ? styles.modActive : styles.modMalus}>
-                      {activeMods.ground_attack > 0 ? `+${activeMods.ground_attack}` : activeMods.ground_attack}
-                    </span>
-                  ) : null}
-                </span>
-              </div>
+              <StatItem label="⬇ Atk" value={stats.groundAttack} base={card.groundAttack ?? 0} />
               <div className={styles.metaDivider} />
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>⬆ Atk</span>
-                <span className={styles.metaValue}>
-                  {card.antiAirAttack ?? 0}
-                  {activeMods?.anti_air_attack ? (
-                    <span className={activeMods.anti_air_attack > 0 ? styles.modActive : styles.modMalus}>
-                      {activeMods.anti_air_attack > 0 ? `+${activeMods.anti_air_attack}` : activeMods.anti_air_attack}
-                    </span>
-                  ) : null}
-                </span>
-              </div>
+              <StatItem label="⬆ Atk" value={stats.antiAirAttack} base={card.antiAirAttack ?? 0} />
               <div className={styles.metaDivider} />
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>Advantage</span>
-                <span className={styles.metaValue}>
-                  {card.advantage}
-                  {activeMods?.advantage ? (
-                    <span className={activeMods.advantage > 0 ? styles.modActive : styles.modMalus}>
-                      {activeMods.advantage > 0 ? `+${activeMods.advantage}` : activeMods.advantage}
-                    </span>
-                  ) : null}
-                </span>
-              </div>
+              <StatItem label="Advantage" value={stats.advantage} base={card.advantage ?? 0} />
             </>
           ) : null}
         </div>
