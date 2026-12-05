@@ -72,7 +72,6 @@ export default function CardPickList({
                 <div key={key} className={styles.gridCell}>
                   <CardView
                     cardId={cardId}
-                    handMode
                     selected={isSelected}
                     disabled={isDisabled}
                     onClick={() => toggleCard(cardId, idx)}
